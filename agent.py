@@ -44,6 +44,15 @@ class ReactAgent:
         # 获取工具 schema
         self.tools_schema = build_tools_schema()
 
+        # 工具的必需参数定义
+        self._tools_required_params = {
+            "bash": ["command"],
+            "read_file": ["path"],
+            "write_file": ["path", "content"],
+            "delete_file": ["path"],
+            "list_files": [],  # 无必需参数
+        }
+
     def _save_config(self, key: str, value: Any) -> None:
         """保存配置回调"""
         if key == "allowed_commands":
@@ -54,6 +63,17 @@ class ReactAgent:
         """打印思考过程"""
         if self.verbose:
             print(f"|-- [Thinking] {content}")
+
+    def _print_assistant_content(self, content: str):
+        """打印 assistant 的文本内容（非工具调用部分）"""
+        if self.verbose and content and content.strip():
+            # 截断显示，避免过长
+            display = content[:300] + "..." if len(content) > 300 else content
+            try:
+                print(f"|-- [Thought] {display}")
+            except UnicodeEncodeError:
+                safe_display = display.encode('gbk', errors='replace').decode('gbk')
+                print(f"|-- [Thought] {safe_display}")
 
     def _print_tool_call(self, name: str, args: Dict[str, Any]):
         """打印工具调用"""
@@ -67,7 +87,13 @@ class ReactAgent:
             # 截断过长的输出
             display = result[:200] + "..." if len(result) > 200 else result
             status = "[OK]" if '"success": true' in result[:50].lower() else "[FAIL]"
-            print(f"|   `-- {status} {display}")
+            # 处理 Windows 控制台编码问题，移除 emoji
+            try:
+                print(f"|   `-- {status} {display}")
+            except UnicodeEncodeError:
+                # 移除无法编码的字符
+                safe_display = display.encode('gbk', errors='replace').decode('gbk')
+                print(f"|   `-- {status} {safe_display}")
 
     def execute_tool(self, tool_name: str, arguments: Dict[str, Any]) -> str:
         """执行工具并返回 JSON 结果"""
@@ -119,6 +145,10 @@ class ReactAgent:
 
             assistant_message = response.choices[0].message
 
+            # 显示 assistant 的文本内容（思考过程）
+            if assistant_message.content:
+                self._print_assistant_content(assistant_message.content)
+
             # 检查是否有工具调用
             if not assistant_message.tool_calls:
                 # 没有工具调用，返回最终答案
@@ -137,9 +167,38 @@ class ReactAgent:
             for tc in assistant_message.tool_calls:
                 # 解析参数
                 try:
-                    arguments = json.loads(tc.function.arguments)
+                    arguments = json.loads(tc.function.arguments) if tc.function.arguments else {}
                 except json.JSONDecodeError:
                     arguments = {}
+
+                # 检查必需参数是否提供
+                required_params = self._tools_required_params.get(tc.function.name, [])
+                missing_params = [p for p in required_params if p not in arguments]
+
+                if missing_params:
+                    # 必需参数缺失，返回错误给 LLM 让其重试
+                    result = json.dumps({
+                        "success": False,
+                        "error": "参数缺失",
+                        "detail": f"工具 '{tc.function.name}' 缺少必需参数: {', '.join(missing_params)}。请重新提供完整参数。"
+                    }, ensure_ascii=False)
+                    self._print_tool_call(tc.function.name, arguments)
+                    self._print_tool_result(result)
+
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tc.id,
+                        "content": result
+                    })
+                    assistant_msg["tool_calls"].append({
+                        "id": tc.id,
+                        "type": "function",
+                        "function": {
+                            "name": tc.function.name,
+                            "arguments": tc.function.arguments or "{}"
+                        }
+                    })
+                    continue
 
                 tool_call_record = ToolCall(
                     id=tc.id,
