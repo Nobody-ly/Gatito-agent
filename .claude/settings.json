@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(**)",
+      "Write(**)",
+      "Edit(**)",
+      "Bash(uv run *)",
+      "Bash(uv sync*)",
+      "Bash(uv add *)",
+      "Bash(mkdir *)",
+      "Bash(ls *)",
+      "Bash(dir *)",
+      "Bash(cat *)",
+      "Bash(type *)",
+      "Bash(cd *)",
+      "Bash(echo *)",
+      "Bash(python --version)",
+      "Bash(python -c *)",
+      "Bash(git *)"
+    ],
+    "deny": []
+  },
+  "project": {
+    "name": "cli-agent-non-langchain",
+    "description": "CLI Agent without LangChain dependency"
+  }
+}

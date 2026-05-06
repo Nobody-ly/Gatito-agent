@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dir D:\\\\claude-workspace\\\\cli_agent_ *)",
+      "Bash(dir *)",
+      "Bash(uv sync *)"
+    ]
+  }
+}

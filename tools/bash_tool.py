@@ -1,0 +1,113 @@
+"""Bash 工具实现"""
+import subprocess
+from typing import Any, Dict
+
+from tools.base import BaseTool, ToolResult
+
+
+class BashTool(BaseTool):
+    """Bash/Shell 命令执行工具"""
+
+    name = "bash"
+    description = "执行 shell 命令"
+
+    def __init__(self, allowed_commands: list[str], config_save_callback=None):
+        self.allowed_commands = [c.lower() for c in allowed_commands]
+        self.config_save_callback = config_save_callback
+
+    def is_command_allowed(self, command: str) -> bool:
+        """检查命令是否在白名单中"""
+        if not command:
+            return False
+        cmd_name = command.strip().split()[0].lower()
+        cmd_name = cmd_name.replace(".exe", "")
+        return cmd_name in self.allowed_commands
+
+    def request_approval(self, command: str) -> tuple[bool, bool]:
+        """
+        请求用户批准执行命令
+        返回: (是否批准, 是否加入白名单)
+        """
+        print(f"\n⚠️  命令需要确认: {command}")
+        print("  [y] 允许本次执行")
+        print("  [a] 允许并加入白名单")
+        print("  [n] 拒绝执行")
+
+        while True:
+            try:
+                choice = input("请选择 [y/a/n]: ").strip().lower()
+                if choice == 'y':
+                    return True, False
+                elif choice == 'a':
+                    return True, True
+                elif choice == 'n':
+                    return False, False
+                else:
+                    print("无效选择，请输入 y/a/n")
+            except (EOFError, KeyboardInterrupt):
+                return False, False
+
+    def add_to_whitelist(self, command: str):
+        """添加命令到白名单"""
+        cmd_name = command.strip().split()[0].lower()
+        cmd_name = cmd_name.replace(".exe", "")
+        if cmd_name not in self.allowed_commands:
+            self.allowed_commands.append(cmd_name)
+            if self.config_save_callback:
+                self.config_save_callback("allowed_commands", self.allowed_commands)
+            print(f"✅ 已将 '{cmd_name}' 加入白名单")
+
+    def run(self, command: str, timeout: int = 60) -> ToolResult:
+        """执行命令"""
+        if not command:
+            return ToolResult(False, "", "命令不能为空")
+
+        # 白名单检查
+        if not self.is_command_allowed(command):
+            approved, add_to_whitelist = self.request_approval(command)
+            if not approved:
+                return ToolResult(False, "", "用户拒绝执行该命令")
+            if add_to_whitelist:
+                self.add_to_whitelist(command)
+
+        # 执行命令
+        try:
+            result = subprocess.run(
+                command,
+                shell=True,
+                capture_output=True,
+                text=True,
+                timeout=timeout
+            )
+
+            output = result.stdout
+            if result.stderr:
+                output += f"\n[stderr]: {result.stderr}"
+
+            return ToolResult(
+                success=result.returncode == 0,
+                output=output.strip(),
+                error=None if result.returncode == 0 else f"退出码: {result.returncode}"
+            )
+
+        except subprocess.TimeoutExpired:
+            return ToolResult(False, "", f"命令执行超时（{timeout}秒）")
+        except Exception as e:
+            return ToolResult(False, "", f"执行错误: {str(e)}")
+
+    def _get_parameters_schema(self) -> Dict[str, Any]:
+        return {
+            "type": "object",
+            "properties": {
+                "command": {
+                    "type": "string",
+                    "description": "要执行的 shell 命令"
+                },
+                "timeout": {
+                    "type": "integer",
+                    "description": "执行超时时间（秒）",
+                    "default": 60
+                }
+            },
+            "required": ["command"]
+        }
