@@ -5,7 +5,7 @@ from typing import Dict, List, Any
 from openai import OpenAI
 
 from config import get_config
-from tools import BashTool, FileReadTool, FileWriteTool, FileDeleteTool, ListFilesTool
+from tools import BashTool
 from tools.base import ToolResult
 from memory.session_memory import SessionMemory, ToolCall
 from prompt import build_system_prompt, build_tools_schema
@@ -29,16 +29,12 @@ class ReactAgent:
         )
         self.model = self.config.api.model
 
-        # 初始化工具
+        # 初始化工具 - 只保留 bash
         self.tools: Dict[str, Any] = {
             "bash": BashTool(
                 allowed_commands=self.config.allowed_commands,
                 config_save_callback=self._save_config
             ),
-            "read_file": FileReadTool(),
-            "write_file": FileWriteTool(),
-            "delete_file": FileDeleteTool(),
-            "list_files": ListFilesTool(),
         }
 
         # 获取工具 schema
@@ -47,10 +43,6 @@ class ReactAgent:
         # 工具的必需参数定义
         self._tools_required_params = {
             "bash": ["command"],
-            "read_file": ["path"],
-            "write_file": ["path", "content"],
-            "delete_file": ["path"],
-            "list_files": [],  # 无必需参数
         }
 
     def _save_config(self, key: str, value: Any) -> None:

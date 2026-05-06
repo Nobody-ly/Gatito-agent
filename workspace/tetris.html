@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>俄罗斯方块</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .game-container {
+            display: flex;
+            gap: 30px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        .game-board {
+            position: relative;
+        }
+
+        #canvas {
+            border: 3px solid #333;
+            border-radius: 5px;
+            background: #000;
+        }
+
+        .side-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            min-width: 200px;
+        }
+
+        .info-box {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 20px;
+            border-radius: 10px;
+            color: white;
+            text-align: center;
+        }
+
+        .info-box h3 {
+            font-size: 14px;
+            margin-bottom: 10px;
+            opacity: 0.9;
+        }
+
+        .info-box .value {
+            font-size: 28px;
+            font-weight: bold;
+        }
+
+        #next-canvas {
+            border: 2px solid #333;
+            border-radius: 5px;
+            background: #000;
+            margin-top: 10px;
+        }
+
+        .controls {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 13px;
+        }
+
+        .controls h4 {
+            margin-bottom: 10px;
+            color: #667eea;
+        }
+
+        .controls p {
+            margin: 5px 0;
+            color: #555;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: bold;
+        }
+
+        .btn-start {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-start:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-pause {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+        }
+
+        .btn-pause:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(245, 87, 108, 0.4);
+        }
+
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 40px;
+            border-radius: 15px;
+            text-align: center;
+            display: none;
+        }
+
+        .game-over h2 {
+            font-size: 32px;
+            margin-bottom: 20px;
+            color: #f5576c;
+        }
+
+        .game-over p {
+            font-size: 18px;
+            margin-bottom: 20px;
+        }
+
+        .mobile-controls {
+            display: none;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .mobile-btn {
+            padding: 15px;
+            font-size: 24px;
+            border: none;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        .mobile-btn:active {
+            transform: scale(0.95);
+        }
+
+        @media (max-width: 768px) {
+            .game-container {
+                flex-direction: column;
+                align-items: center;
+            }
+
+            .mobile-controls {
+                display: grid;
+            }
+
+            .controls {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="game-board">
+            <canvas id="canvas" width="300" height="600"></canvas>
+            <div class="game-over" id="gameOver">
+                <h2>游戏结束</h2>
+                <p>得分: <span id="finalScore">0</span></p>
+                <button class="btn btn-start" onclick="restartGame()">重新开始</button>
+            </div>
+        </div>
+        
+        <div class="side-panel">
+            <div class="info-box">
+                <h3>得分</h3>
+                <div class="value" id="score">0</div>
+            </div>
+            
+            <div class="info-box">
+                <h3>等级</h3>
+                <div class="value" id="level">1</div>
+            </div>
+            
+            <div class="info-box">
+                <h3>消除行数</h3>
+                <div class="value" id="lines">0</div>
+            </div>
+            
+            <div class="info-box">
+                <h3>下一个方块</h3>
+                <canvas id="next-canvas" width="120" height="120"></canvas>
+            </div>
+            
+            <button class="btn btn-start" id="startBtn" onclick="toggleGame()">开始游戏</button>
+            
+            <div class="controls">
+                <h4>操作说明</h4>
+                <p>← → 左右移动</p>
+                <p>↑ 旋转</p>
+                <p>↓ 加速下落</p>
+                <p>空格 直接落底</p>
+                <p>P 暂停/继续</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 游戏常量
+        const COLS = 10;
+        const ROWS = 20;
+        const BLOCK_SIZE = 30;
+        const COLORS = [
+            '#00f0f0', // I - 青色
+            '#0000f0', // J - 蓝色
+            '#f0a000', // L - 橙色
+            '#f0f000', // O - 黄色
+            '#00f000', // S - 绿色
+            '#a000f0', // T - 紫色
+            '#f00000'  // Z - 红色
+        ];
+
+        // 方块形状
+        const SHAPES = [
+            [[1, 1, 1, 1]], // I
+            [[1, 0, 0], [1, 1, 1]], // J
+            [[0, 0, 1], [1, 1, 1]], // L
+            [[1, 1], [1, 1]], // O
+            [[0, 1, 1], [1, 1, 0]], // S
+            [[0, 1, 0], [1, 1, 1]], // T
+            [[1, 1, 0], [0, 1, 1]]  // Z
+        ];
+
+        // 游戏变量
+        let canvas, ctx, nextCanvas, nextCtx;
+        let board = [];
+        let currentPiece = null;
+        let nextPiece = null;
+        let score = 0;
+        let level = 1;
+        let lines = 0;
+        let gameInterval = null;
+        let isPlaying = false;
+        let isPaused = false;
+
+        // 初始化
+        function init() {
+            canvas = document.getElementById('canvas');
+            ctx = canvas.getContext('2d');
+            nextCanvas = document.getElementById('next-canvas');
+            nextCtx = nextCanvas.getContext('2d');
+            
+            // 初始化游戏板
+            resetBoard();
+            
+            // 绘制初始状态
+            draw();
+            
+            // 键盘事件
+            document.addEventListener('keydown', handleKeyPress);
+        }
+
+        // 重置游戏板
+        function resetBoard() {
+            board = [];
+            for (let r = 0; r < ROWS; r++) {
+                board[r] = [];
+                for (let c = 0; c < COLS; c++) {
+                    board[r][c] = 0;
+                }
+            }
+        }
+
+        // 创建新方块
+        function createPiece(type) {
+            return {
+                type: type,
+                shape: SHAPES[type].map(row => [...row]),
+                color: COLORS[type],
+                x: Math.floor(COLS / 2) - Math.floor(SHAPES[type][0].length / 2),
+                y: 0
+            };
+        }
+
+        // 随机生成方块
+        function randomPiece() {
+            const type = Math.floor(Math.random() * SHAPES.length);
+            return createPiece(type);
+        }
+
+        // 旋转方块
+        function rotate(piece) {
+            const newShape = [];
+            const rows = piece.shape.length;
+            const cols = piece.shape[0].length;
+            
+            for (let c = 0; c < cols; c++) {
+                newShape[c] = [];
+                for (let r = rows - 1; r >= 0; r--) {
+                    newShape[c][rows - 1 - r] = piece.shape[r][c];
+                }
+            }
+            
+            return newShape;
+        }
+
+        // 检查碰撞
+        function collision(piece, offsetX = 0, offsetY = 0, newShape = null) {
+            const shape = newShape || piece.shape;
+            for (let r = 0; r < shape.length; r++) {
+                for (let c = 0; c < shape[r].length; c++) {
+                    if (shape[r][c]) {
+                        const newX = piece.x + c + offsetX;
+                        const newY = piece.y + r + offsetY;
+                        
+                        if (newX < 0 || newX >= COLS || newY >= ROWS) {
+                            return true;
+                        }
+                        
+                        if (newY >= 0 && board[newY][newX]) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        // 锁定方块
+        function lockPiece() {
+            for (let r = 0; r < currentPiece.shape.length; r++) {
+                for (let c = 0; c < currentPiece.shape[r].length; c++) {
+                    if (currentPiece.shape[r][c]) {
+                        const y = currentPiece.y + r;
+                        const x = currentPiece.x + c;
+                        if (y >= 0) {
+                            board[y][x] = currentPiece.color;
+                        }
+                    }
+                }
+            }
+            
+            // 清除满行
+            clearLines();
+            
+            // 生成新方块
+            currentPiece = nextPiece;
+            nextPiece = randomPiece();
+            drawNextPiece();
+            
+            // 检查游戏结束
+            if (collision(currentPiece)) {
+                gameOver();
+            }
+        }
+
+        // 清除满行
+        function clearLines() {
+            let linesCleared = 0;
+            
+            for (let r = ROWS - 1; r >= 0; r--) {
+                if (board[r].every(cell => cell !== 0)) {
+                    board.splice(r, 1);
+                    board.unshift(new Array(COLS).fill(0));
+                    linesCleared++;
+                    r++;
+                }
+            }
+            
+            if (linesCleared > 0) {
+                // 计分
+                const points = [0, 100, 300, 500, 800];
+                score += points[linesCleared] * level;
+                lines += linesCleared;
+                
+                // 升级
+                level = Math.floor(lines / 10) + 1;
+                
+                // 更新显示
+                updateDisplay();
+                
+                // 调整速度
+                if (gameInterval) {
+                    clearInterval(gameInterval);
+                    gameInterval = setInterval(gameLoop, Math.max(100, 1000 - (level - 1) * 100));
+                }
+            }
+        }
+
+        // 更新显示
+        function updateDisplay() {
+            document.getElementById('score').textContent = score;
+            document.getElementById('level').textContent = level;
+            document.getElementById('lines').textContent = lines;
+        }
+
+        // 绘制单个方块
+        function drawBlock(ctx, x, y, color, size = BLOCK_SIZE) {
+            ctx.fillStyle = color;
+            ctx.fillRect(x * size, y * size, size - 1, size - 1);
+            
+            // 高光效果
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.fillRect(x * size, y * size, size - 1, size / 4);
+            
+            // 阴影效果
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+            ctx.fillRect(x * size, y * size + size - size / 4 - 1, size - 1, size / 4);
+        }
+
+        // 绘制游戏
+        function draw() {
+            // 清空画布
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 绘制游戏板
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (board[r][c]) {
+                        drawBlock(ctx, c, r, board[r][c]);
+                    }
+                }
+            }
+            
+            // 绘制当前方块
+            if (currentPiece) {
+                // 绘制阴影（预测落点）
+                let shadowY = currentPiece.y;
+                while (!collision(currentPiece, 0, shadowY - currentPiece.y + 1)) {
+                    shadowY++;
+                }
+                
+                for (let r = 0; r < currentPiece.shape.length; r++) {
+                    for (let c = 0; c < currentPiece.shape[r].length; c++) {
+                        if (currentPiece.shape[r][c]) {
+                            ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+                            ctx.fillRect(
+                                (currentPiece.x + c) * BLOCK_SIZE,
+                                (shadowY + r) * BLOCK_SIZE,
+                                BLOCK_SIZE - 1,
+                                BLOCK_SIZE - 1
+                            );
+                        }
+                    }
+                }
+                
+                // 绘制当前方块
+                for (let r = 0; r < currentPiece.shape.length; r++) {
+                    for (let c = 0; c < currentPiece.shape[r].length; c++) {
+                        if (currentPiece.shape[r][c]) {
+                            drawBlock(ctx, currentPiece.x + c, currentPiece.y + r, currentPiece.color);
+                        }
+                    }
+                }
+            }
+            
+            // 绘制网格
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+            ctx.lineWidth = 1;
+            for (let r = 0; r <= ROWS; r++) {
+                ctx.beginPath();
+                ctx.moveTo(0, r * BLOCK_SIZE);
+                ctx.lineTo(COLS * BLOCK_SIZE, r * BLOCK_SIZE);
+                ctx.stroke();
+            }
+            for (let c = 0; c <= COLS; c++) {
+                ctx.beginPath();
+                ctx.moveTo(c * BLOCK_SIZE, 0);
+                ctx.lineTo(c * BLOCK_SIZE, ROWS * BLOCK_SIZE);
+                ctx.stroke();
+            }
+        }
+
+        // 绘制下一个方块
+        function drawNextPiece() {
+            nextCtx.fillStyle = '#000';
+            nextCtx.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
+            
+            if (nextPiece) {
+                const size = 25;
+                const offsetX = (nextCanvas.width - nextPiece.shape[0].length * size) / 2;
+                const offsetY = (nextCanvas.height - nextPiece.shape.length * size) / 2;
+                
+                for (let r = 0; r < nextPiece.shape.length; r++) {
+                    for (let c = 0; c < nextPiece.shape[r].length; c++) {
+                        if (nextPiece.shape[r][c]) {
+                            nextCtx.fillStyle = nextPiece.color;
+                            nextCtx.fillRect(
+                                offsetX + c * size,
+                                offsetY + r * size,
+                                size - 1,
+                                size - 1
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        // 移动方块
+        function movePiece(dir) {
+            if (!collision(currentPiece, dir, 0)) {
+                currentPiece.x += dir;
+                draw();
+            }
+        }
+
+        // 下落方块
+        function dropPiece() {
+            if (!collision(currentPiece, 0, 1)) {
+                currentPiece.y++;
+                draw();
+            } else {
+                lockPiece();
+                draw();
+            }
+        }
+
+        // 快速下落
+        function hardDrop() {
+            while (!collision(currentPiece, 0, 1)) {
+                currentPiece.y++;
+                score += 2;
+            }
+            lockPiece();
+            updateDisplay();
+            draw();
+        }
+
+        // 旋转方块
+        function rotatePiece() {
+            const newShape = rotate(currentPiece);
+            
+            // 尝试旋转，包括墙踢
+            const kicks = [0, -1, 1, -2, 2];
+            for (let kick of kicks) {
+                if (!collision(currentPiece, kick, 0, newShape)) {
+                    currentPiece.shape = newShape;
+                    currentPiece.x += kick;
+                    draw();
+                    return;
+                }
+            }
+        }
+
+        // 键盘控制
+        function handleKeyPress(e) {
+            if (!isPlaying) return;
+            
+            if (e.key === 'p' || e.key === 'P') {
+                togglePause();
+                return;
+            }
+            
+            if (isPaused) return;
+            
+            switch(e.key) {
+                case 'ArrowLeft':
+                    movePiece(-1);
+                    break;
+                case 'ArrowRight':
+                    movePiece(1);
+                    break;
+                case 'ArrowDown':
+                    dropPiece();
+                    score += 1;
+                    updateDisplay();
+                    break;
+                case 'ArrowUp':
+                    rotatePiece();
+                    break;
+                case ' ':
+                    e.preventDefault();
+                    hardDrop();
+                    break;
+            }
+        }
+
+        // 游戏循环
+        function gameLoop() {
+            if (!isPaused) {
+                dropPiece();
+            }
+        }
+
+        // 开始/暂停游戏
+        function toggleGame() {
+            if (!isPlaying) {
+                startGame();
+            } else {
+                togglePause();
+            }
+        }
+
+        // 开始游戏
+        function startGame() {
+            resetBoard();
+            score = 0;
+            level = 1;
+            lines = 0;
+            updateDisplay();
+            
+            currentPiece = randomPiece();
+            nextPiece = randomPiece();
+            drawNextPiece();
+            
+            isPlaying = true;
+            isPaused = false;
+            
+            document.getElementById('startBtn').textContent = '暂停';
+            document.getElementById('gameOver').style.display = 'none';
+            
+            gameInterval = setInterval(gameLoop, 1000);
+            draw();
+        }
+
+        // 暂停游戏
+        function togglePause() {
+            isPaused = !isPaused;
+            document.getElementById('startBtn').textContent = isPaused ? '继续' : '暂停';
+        }
+
+        // 游戏结束
+        function gameOver() {
+            isPlaying = false;
+            clearInterval(gameInterval);
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('gameOver').style.display = 'block';
+            document.getElementById('startBtn').textContent = '开始游戏';
+        }
+
+        // 重新开始
+        function restartGame() {
+            document.getElementById('gameOver').style.display = 'none';
+            startGame();
+        }
+
+        // 页面加载完成后初始化
+        window.onload = init;
+    </script>
+</body>
+</html>

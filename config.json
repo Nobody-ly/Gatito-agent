@@ -5,9 +5,23 @@
     "model": "glm-5"
   },
   "allowed_commands": [
-    "dir", "type", "cd", "mkdir", "copy", "move",
-    "python", "pip", "git", "npm", "node",
-    "echo", "where", "date", "time", "findstr",
-    "powershell"
+    "dir",
+    "type",
+    "cd",
+    "mkdir",
+    "copy",
+    "move",
+    "python",
+    "pip",
+    "git",
+    "npm",
+    "node",
+    "echo",
+    "where",
+    "date",
+    "time",
+    "findstr",
+    "powershell",
+    "pwd"
   ]
 }
