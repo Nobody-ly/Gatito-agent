@@ -2,16 +2,17 @@
 import json
 from typing import Dict, List, Any
 
-from openai import OpenAI
+import anthropic
+from anthropic import Anthropic
 
 from config import get_config
 from tools import BashTool
 from tools.base import ToolResult
-from memory.session_memory import SessionMemory, ToolCall
+from memory.session_memory import SessionMemory, ContentBlock, Message
 from prompt import build_system_prompt, build_tools_schema
 
 
-MAX_ITERATIONS = 10
+MAX_ITERATIONS = 20
 
 
 class ReactAgent:
@@ -22,8 +23,8 @@ class ReactAgent:
         self.memory = memory
         self.verbose = verbose
 
-        # 初始化 OpenAI 客户端
-        self.client = OpenAI(
+        # 初始化 Anthropic 客户端
+        self.client = Anthropic(
             base_url=self.config.api.base_url,
             api_key=self.config.api.api_key
         )
@@ -40,11 +41,6 @@ class ReactAgent:
         # 获取工具 schema
         self.tools_schema = build_tools_schema()
 
-        # 工具的必需参数定义
-        self._tools_required_params = {
-            "bash": ["command"],
-        }
-
     def _save_config(self, key: str, value: Any) -> None:
         """保存配置回调"""
         if key == "allowed_commands":
@@ -56,32 +52,31 @@ class ReactAgent:
         if self.verbose:
             print(f"|-- [Thinking] {content}")
 
-    def _print_assistant_content(self, content: str):
-        """打印 assistant 的文本内容（非工具调用部分）- 不截断"""
-        if self.verbose and content and content.strip():
-            try:
-                print(f"|-- [Thought] {content}")
-            except UnicodeEncodeError:
-                safe_display = content.encode('gbk', errors='replace').decode('gbk')
-                print(f"|-- [Thought] {safe_display}")
-
-    def _print_tool_call(self, name: str, args: Dict[str, Any]):
-        """打印工具调用"""
+    def _print_content_block(self, block: Dict):
+        """打印内容块"""
         if self.verbose:
-            args_str = ", ".join(f"{k}={repr(v)[:50]}" for k, v in args.items())
-            print(f"|-- [Tool Call] {name}({args_str})")
+            block_type = block.get("type", "unknown")
+            if block_type == "text":
+                text = block.get("text", "")
+                print(f"|-- [Text] {text[:100]}...")
+            elif block_type == "thinking":
+                print(f"|-- [Thinking] ...")
+            elif block_type == "tool_use":
+                name = block.get("name", "")
+                args = block.get("input", {})
+                print(f"|-- [Tool Use] {name}({args})")
+            elif block_type == "tool_result":
+                content = block.get("content", "")[:100]
+                print(f"|-- [Tool Result] {content}...")
 
     def _print_tool_result(self, result: str):
         """打印工具结果"""
         if self.verbose:
-            # 截断过长的输出
             display = result[:200] + "..." if len(result) > 200 else result
             status = "[OK]" if '"success": true' in result[:50].lower() else "[FAIL]"
-            # 处理 Windows 控制台编码问题，移除 emoji
             try:
                 print(f"|   `-- {status} {display}")
             except UnicodeEncodeError:
-                # 移除无法编码的字符
                 safe_display = display.encode('gbk', errors='replace').decode('gbk')
                 print(f"|   `-- {status} {safe_display}")
 
@@ -90,7 +85,7 @@ class ReactAgent:
         if tool_name not in self.tools:
             return json.dumps({
                 "success": False,
-                "error": f"未知工具: {tool_name}"
+                "error": "未知工具: " + tool_name
             }, ensure_ascii=False)
 
         try:
@@ -109,124 +104,93 @@ class ReactAgent:
 
     def run(self, user_input: str) -> str:
         """运行 Agent"""
-        # 构建消息列表
-        messages: List[Dict[str, Any]] = [
-            {"role": "system", "content": build_system_prompt()}
-        ]
 
-        # 添加历史消息
-        for msg in self.memory.get_messages_for_llm():
-            messages.append(msg)
+        # 1. 获取历史消息
+        messages = self.memory.get_all()
 
-        # 添加当前用户输入
-        messages.append({"role": "user", "content": user_input})
+        # 2. 构建 user 消息并添加到 memory
+        user_content = [ContentBlock(type="text", text=user_input)]
+        self.memory.add_message("user", user_content)
+
+        # 3. 添加到当前轮次 messages
+        messages.append({"role": "user", "content": user_content})
 
         self._print_thinking("分析用户需求...")
 
         # ReAct 循环
         for iteration in range(MAX_ITERATIONS):
-            # 调用 LLM
-            response = self.client.chat.completions.create(
+            # 4. 调用 LLM (system 单独传递)
+            response = self.client.messages.create(
                 model=self.model,
+                system=build_system_prompt(),
                 messages=messages,
-                tools=self.tools_schema,
-                tool_choice="auto"
+                tools=build_tools_schema(),
+                thinking=self.config.extended_thinking
             )
 
-            assistant_message = response.choices[0].message
+            # 5. 解析 response.content
+            response_content = []
+            has_tool_use = False
 
-            # 显示 assistant 的文本内容（思考过程）
-            if assistant_message.content:
-                self._print_assistant_content(assistant_message.content)
+            for block in response.content:
+                response_content.append(block)
 
-            # 检查是否有工具调用
-            if not assistant_message.tool_calls:
-                # 没有工具调用，返回最终答案
-                self.memory.add_message("assistant", assistant_message.content or "")
-                return assistant_message.content or ""
+                if block.type == "tool_use":
+                    has_tool_use = True
+                    self._print_content_block(block)
 
-            # 构建 assistant 消息
-            assistant_msg = {
-                "role": "assistant",
-                "content": assistant_message.content or "",
-                "tool_calls": []
-            }
+            # 打印 thinking blocks
+            for block in response.content:
+                if block.type == "thinking":
+                    self._print_thinking("[Extended Thinking]")
 
-            tool_calls_record: List[ToolCall] = []
+            # 打印 text blocks
+            for block in response.content:
+                if block.type == "text" and block.text:
+                    self._print_thinking(f"[Text] {block.text[:100]}...")
 
-            for tc in assistant_message.tool_calls:
-                # 解析参数
-                try:
-                    arguments = json.loads(tc.function.arguments) if tc.function.arguments else {}
-                except json.JSONDecodeError:
-                    arguments = {}
+            # 6. 无 tool_use，结束循环
+            if not has_tool_use:
+                # 保存 assistant 消息
+                self.memory.add_message("assistant", response_content)
+                messages.append({"role": "assistant", "content": response_content})
+                return response.text if hasattr(response, 'text') else ""
 
-                # 检查必需参数是否提供
-                required_params = self._tools_required_params.get(tc.function.name, [])
-                missing_params = [p for p in required_params if p not in arguments]
+            # 7. 处理 tool_use: 先记录 assistant，再执行工具，最后记录 tool_result
+            tool_results = []
 
-                if missing_params:
-                    # 必需参数缺失，返回错误给 LLM 让其重试
-                    result = json.dumps({
-                        "success": False,
-                        "error": "参数缺失",
-                        "detail": f"工具 '{tc.function.name}' 缺少必需参数: {', '.join(missing_params)}。请重新提供完整参数。"
-                    }, ensure_ascii=False)
-                    self._print_tool_call(tc.function.name, arguments)
-                    self._print_tool_result(result)
+            # 收集所有 tool_use blocks
+            tool_use_blocks = [b for b in response.content if b.type == "tool_use"]
 
-                    messages.append({
-                        "role": "tool",
-                        "tool_call_id": tc.id,
-                        "content": result
-                    })
-                    assistant_msg["tool_calls"].append({
-                        "id": tc.id,
-                        "type": "function",
-                        "function": {
-                            "name": tc.function.name,
-                            "arguments": tc.function.arguments or "{}"
-                        }
-                    })
-                    continue
+            # 7a. 记录 assistant(tool_use)
+            self.memory.add_message("assistant", response_content)
+            messages.append({"role": "assistant", "content": response_content})
 
-                tool_call_record = ToolCall(
-                    id=tc.id,
-                    name=tc.function.name,
-                    arguments=arguments
-                )
-                tool_calls_record.append(tool_call_record)
+            # 7b. 执行工具
+            for block in tool_use_blocks:
+                tool_name = block.name
+                arguments = block.input or {}
 
-                self._print_tool_call(tc.function.name, arguments)
+                # 检查必需参数
+                if tool_name == "bash" and "command" not in arguments:
+                    result = '{"success": false, "error": "缺少必需参数 command"}'
+                else:
+                    result = self.execute_tool(tool_name, arguments)
 
-                # 执行工具
-                result = self.execute_tool(tc.function.name, arguments)
                 self._print_tool_result(result)
 
-                # 添加工具结果消息
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tc.id,
+                # 构建 tool_result content block
+                tool_result_block = {
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
                     "content": result
-                })
+                }
+                tool_results.append(tool_result_block)
 
-                # 添加到 assistant 消息
-                assistant_msg["tool_calls"].append({
-                    "id": tc.id,
-                    "type": "function",
-                    "function": {
-                        "name": tc.function.name,
-                        "arguments": tc.function.arguments
-                    }
-                })
+            # 7c. 记录 user(tool_result)
+            self.memory.add_message("user", [ContentBlock(**tb) for tb in tool_results])
+            messages.append({"role": "user", "content": tool_results})
 
-            # 添加 assistant 消息到历史
-            messages.append(assistant_msg)
-            self.memory.add_message(
-                "assistant",
-                assistant_message.content or "",
-                tool_calls=tool_calls_record
-            )
+            self._print_thinking(f"[迭代 {iteration + 1}] 完成，等待下一轮...")
 
-        # 超过最大迭代次数
-        return "抱歉，处理过程中超过了最大迭代次数。请尝试简化您的请求。"
+        return "抱歉，处理过程中超过了最大迭代次数。"
