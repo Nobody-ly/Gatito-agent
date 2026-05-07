@@ -102,24 +102,16 @@ class ReactAgent:
         # 3. 添加到当前轮次 messages
         messages.append({"role": "user", "content": user_content})
 
-        self._print_thinking("分析用户需求...")
-
         # ReAct 循环
         for iteration in range(MAX_ITERATIONS):
-            # 4. 调用 LLM (system 单独传递)
+            # 4. 调用 LLM
             thinking_param = (
                 {"type": "enabled", "budget_tokens": self.config.extended_thinking.budget_tokens}
                 if self.config.extended_thinking.enabled
                 else {"type": "disabled"}
             )
 
-            # 流式响应处理
-            response_content = []
-            has_tool_use = False
-            thinking_content = []
-            text_output = []
-
-            with self.client.messages.stream(
+            response = self.client.messages.create(
                 model=self.model,
                 max_tokens=DEFAULT_MAX_TOKENS,
                 system=build_system_prompt(),
@@ -127,70 +119,44 @@ class ReactAgent:
                 tools=build_tools_schema(),
                 thinking=thinking_param,
                 timeout=DEFAULT_TIMEOUT
-            ) as stream:
-                # 收集流式输出
-                thinking_content = []
-                text_content = []
-                final_response = stream.get_final_message()
-                # 流式输出已完成，以上下文管理器的结果为准
+            )
 
-            # 使用完整响应解析 content
-            for block in final_response.content:
+            # 5. 解析 response.content，分类收集
+            thinking_blocks = []
+            tool_use_blocks = []
+            text_blocks = []
+            response_content = []
+
+            for block in response.content:
                 response_content.append(block)
-
-                if block.type == "tool_use":
-                    has_tool_use = True
-                    self._print_content_block(block)
-                elif block.type == "thinking" and block.thinking:
-                    thinking_content.append(block.thinking)
+                if block.type == "thinking" and block.thinking:
+                    thinking_blocks.append(block.thinking)
+                elif block.type == "tool_use":
+                    tool_use_blocks.append(block)
                 elif block.type == "text" and block.text:
-                    text_content.append(block.text)
+                    text_blocks.append(block.text)
 
-            # 打印 Extended Thinking 内容
-            if thinking_content:
-                print("\n" + "="*50)
-                print("  [ Extended Thinking ]")
-                print("="*50)
-                for th in thinking_content:
-                    print(th)
-                print("="*50)
-
-            # 打印 Text 内容
-            if text_content:
-                print("\n" + "="*50)
-                print("  [ Response ]")
-                print("="*50)
-                for txt in text_content:
-                    print(txt)
-                print("="*50)
-
-            # 6. 无 tool_use，结束循环
-            if not has_tool_use:
-                # 保存 assistant 消息
-                self.memory.add_message("assistant", response_content)
-                messages.append({"role": "assistant", "content": response_content})
-                # 从 content blocks 中提取 text
-                for block in final_response.content:
-                    if block.type == "text" and block.text:
-                        return block.text
-                return ""
-
-            # 7. 处理 tool_use: 先记录 assistant，再执行工具，最后记录 tool_result
-            tool_results = []
-
-            # 收集所有 tool_use blocks
-            tool_use_blocks = [b for b in final_response.content if b.type == "tool_use"]
-
-            # 7a. 记录 assistant(tool_use)
+            # 6. 保存 assistant 消息
             self.memory.add_message("assistant", response_content)
             messages.append({"role": "assistant", "content": response_content})
 
-            # 7b. 执行工具
+            # 7. 输出本轮内容
+            self._print_iteration_start(iteration + 1)
+
+            # 打印 Thinking（合并）
+            if thinking_blocks:
+                combined_thinking = "\n".join(thinking_blocks)
+                self._print_thinking(combined_thinking)
+
+            # 8. 处理工具调用（配对展示）
+            tool_results = []
             for block in tool_use_blocks:
                 tool_name = block.name
                 arguments = block.input or {}
 
-                # 检查必需参数
+                self._print_tool_call(tool_name, arguments)
+
+                # 执行工具
                 if tool_name == "bash" and "command" not in arguments:
                     result = '{"success": false, "error": "缺少必需参数 command"}'
                 else:
@@ -198,18 +164,26 @@ class ReactAgent:
 
                 self._print_tool_result(result)
 
-                # 构建 tool_result content block
-                tool_result_block = {
+                # 保存 tool_result
+                tool_results.append({
                     "type": "tool_result",
                     "tool_use_id": block.id,
                     "content": result
-                }
-                tool_results.append(tool_result_block)
+                })
 
-            # 7c. 记录 user(tool_result)
-            self.memory.add_message("user", [ContentBlock(**tb) for tb in tool_results])
-            messages.append({"role": "user", "content": tool_results})
+            # 保存 tool_result 到 memory 和 messages
+            if tool_results:
+                self.memory.add_message("user", [ContentBlock(**tr) for tr in tool_results])
+                messages.append({"role": "user", "content": tool_results})
 
-            self._print_thinking(f"[迭代 {iteration + 1}] 完成，等待下一轮...")
+            # 9. 无工具调用，输出 Response 并结束
+            if not tool_use_blocks:
+                if text_blocks:
+                    combined_text = "\n".join(text_blocks)
+                    self._print_response(combined_text)
+                    return combined_text
+                return ""
+
+            # 10. 有工具调用，进入下一轮循环
 
         return "抱歉，处理过程中超过了最大迭代次数。"
