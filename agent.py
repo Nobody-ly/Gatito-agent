@@ -104,6 +104,9 @@ class ReactAgent:
 
         # ReAct 循环
         for iteration in range(MAX_ITERATIONS):
+            # 重新从 memory 构建 messages（每轮重建）
+            messages = self.memory.get_all()
+
             # 4. 调用 LLM
             thinking_param = (
                 {"type": "enabled", "budget_tokens": self.config.extended_thinking.budget_tokens}
