@@ -1,8 +1,7 @@
 """ReAct Agent 核心实现"""
 import json
-from typing import Dict, List, Any
+from typing import Dict, Any
 
-import anthropic
 from anthropic import Anthropic
 
 from config import get_config
