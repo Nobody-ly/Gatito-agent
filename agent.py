@@ -205,7 +205,7 @@ class ReactAgent:
                 self.memory.add_message("assistant", response_content)
                 messages.append({"role": "assistant", "content": response_content})
                 # 从 content blocks 中提取 text
-                for block in response.content:
+                for block in final_response.content:
                     if block.type == "text" and block.text:
                         return block.text
                 return ""
@@ -214,7 +214,7 @@ class ReactAgent:
             tool_results = []
 
             # 收集所有 tool_use blocks
-            tool_use_blocks = [b for b in response.content if b.type == "tool_use"]
+            tool_use_blocks = [b for b in final_response.content if b.type == "tool_use"]
 
             # 7a. 记录 assistant(tool_use)
             self.memory.add_message("assistant", response_content)
