@@ -14,6 +14,7 @@ from prompt import build_system_prompt, build_tools_schema
 
 MAX_ITERATIONS = 20
 DEFAULT_MAX_TOKENS = 8192
+DEFAULT_TIMEOUT = 300  # 5分钟超时
 
 
 class ReactAgent:
@@ -142,35 +143,43 @@ class ReactAgent:
                 if self.config.extended_thinking.enabled
                 else {"type": "disabled"}
             )
-            response = self.client.messages.create(
+
+            # 流式响应处理
+            response_content = []
+            has_tool_use = False
+            full_text_output = []  # 收集流式文本用于最终返回
+
+            with self.client.messages.stream(
                 model=self.model,
                 max_tokens=DEFAULT_MAX_TOKENS,
                 system=build_system_prompt(),
                 messages=messages,
                 tools=build_tools_schema(),
-                thinking=thinking_param
-            )
+                thinking=thinking_param,
+                timeout=DEFAULT_TIMEOUT
+            ) as stream:
+                for text_data in stream.text_stream:
+                    if text_data:
+                        if self.verbose:
+                            print(text_data, end="", flush=True)
+                        full_text_output.append(text_data)
+                response = stream.get_final_message()
 
-            # 5. 解析 response.content
-            response_content = []
-            has_tool_use = False
-
+            # 解析完整的 response.content
             for block in response.content:
                 response_content.append(block)
 
                 if block.type == "tool_use":
                     has_tool_use = True
                     self._print_content_block(block)
-
-            # 打印 thinking blocks
-            for block in response.content:
-                if block.type == "thinking" and block.thinking:
+                elif block.type == "thinking" and block.thinking:
                     self._print_thinking(f"[Thinking]\n{block.thinking}")
+                elif block.type == "text" and block.text:
+                    # 流式已输出，这里只打印标签
+                    self._print_thinking(f"[Text] (已通过流式输出)")
 
-            # 打印 text blocks
-            for block in response.content:
-                if block.type == "text" and block.text:
-                    self._print_thinking(f"[Text]\n{block.text}")
+            if self.verbose:
+                print()  # 流式输出后的换行
 
             # 6. 无 tool_use，结束循环
             if not has_tool_use:
