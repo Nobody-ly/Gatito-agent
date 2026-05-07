@@ -26,7 +26,13 @@ client.chat.completions.create(model=..., messages=..., tools=...)
 # 新：Anthropic SDK
 import anthropic
 client = anthropic.Anthropic(base_url=..., api_key=...)
-client.messages.create(model=..., messages=..., tools=...)
+client.messages.create(
+    model=...,
+    system=system_prompt,  # 单独传递
+    messages=[...],
+    tools=[...],
+    thinking={"type": "enabled", "budget_tokens": 10000}
+)
 ```
 
 ### 消息格式对比
@@ -59,22 +65,30 @@ client.messages.create(model=..., messages=..., tools=...)
 
 ```
 每轮 ReAct:
-  1. messages = [system] + memory.get_all()
+  1. messages = memory.get_all()
   2. memory.add(user_input)
   3. messages.append(user_input)
-  4. client.messages.create(messages, tools, thinking=...)
+  4. client.messages.create(
+       model=...,
+       system=system_prompt,  # Anthropic 单独传递，不在 messages 中
+       messages=messages,
+       tools=tools,
+       thinking=thinking_config
+     )
   5. 解析 response.content:
      - 如果有 tool_use:
-       a. 执行工具
-       b. memory.add(assistant + tool_use blocks)
-       c. messages.append(assistant + tool_use blocks)
-       d. memory.add(user + tool_result blocks)
+       a. memory.add(assistant + tool_use blocks)     # 先记录 assistant
+       b. messages.append(assistant + tool_use blocks)
+       c. 执行工具                                         # 再执行工具
+       d. memory.add(user + tool_result blocks)         # 最后记录结果
        e. messages.append(user + tool_result blocks)
      - 如果无 tool_use:
        a. memory.add(assistant + text blocks)
        b. messages.append(assistant + text blocks)
        c. 返回结果
 ```
+
+**注意：Anthropic 协议中 system_prompt 通过 `system` 参数单独传递，不并入 messages 列表，避免与 memory 中的历史消息混淆。**
 
 ### 2. Memory 系统重构
 
