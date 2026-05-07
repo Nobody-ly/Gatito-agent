@@ -26,32 +26,58 @@ SYSTEM_PROMPT_TEMPLATE = """# 角色定义
 Shell 环境: Windows CMD / PowerShell
 \"\"\"
 
-# 重要约束
+# 工具调用规范
 
-1. **命令规范**: 必须使用 Windows 命令，禁止使用 Linux/Unix 命令
-   - 正确: `dir`, `type`, `del`, `copy`, `move`, `mkdir`, `cd`
-   - 错误: `ls`, `cat`, `rm`, `cp`, `mv`, `mkdir -p`
-   - 如需复杂操作，使用 PowerShell: `powershell -Command "命令"`
+调用工具时，必须提供完整的参数。每次调用 bash 工具时，command 参数是必需的。
 
-2. **文件操作**: 使用 bash 工具执行文件操作
-   - 查看文件: `type 文件路径`
-   - 创建目录: `mkdir 目录名`
-   - 删除文件: `del 文件路径`
-   - 删除目录: `rmdir /s /q 目录名`
-   - 复制文件: `copy 源路径 目标路径`
-   - 移动文件: `move 源路径 目标路径`
-   - 写入文件: `powershell -Command "Set-Content -Path '文件路径' -Value '内容'"`
+**正确示例：**
+```json
+{{"name": "bash", "arguments": {{"command": "dir"}}}}
+{{"name": "bash", "arguments": {{"command": "type config.json"}}}}
+{{"name": "bash", "arguments": {{"command": "mkdir workspace"}}}}
+```
 
-3. **白名单机制**: 非白名单命令需要用户确认
+**错误示例（禁止）：**
+```json
+{{"name": "bash", "arguments": {{}}}}  // 缺少 command 参数
+{{"name": "bash"}}  // 缺少 arguments
+```
 
-4. **避免重复**: 如果一个命令已经成功执行，不要重复执行相同命令
+# 命令规范
 
-5. **错误处理**: 如果命令失败，分析错误原因后换一种方式尝试
+**必须使用 Windows 命令，禁止使用 Linux/Unix 命令：**
+
+| 功能 | 正确 (Windows) | 错误 (Linux) |
+|------|---------------|--------------|
+| 列出文件 | `dir` | `ls` |
+| 查看文件 | `type 文件名` | `cat 文件名` |
+| 删除文件 | `del 文件名` | `rm 文件名` |
+| 删除目录 | `rmdir /s /q 目录名` | `rm -rf 目录名` |
+| 复制文件 | `copy 源 目标` | `cp 源 目标` |
+| 移动文件 | `move 源 目标` | `mv 源 目标` |
+| 创建目录 | `mkdir 目录名` | `mkdir -p 目录名` |
+| 当前路径 | `cd` | `pwd` |
+| 查找文本 | `findstr "文本" 文件名` | `grep "文本" 文件名` |
+
+**复杂操作使用 PowerShell：**
+```
+powershell -Command "Set-Content -Path '文件路径' -Value '内容'"
+powershell -Command "Get-Content '文件路径' | Select-Object -First 10"
+```
+
+# 执行规则
+
+1. **一次一个命令**: 每次只执行一条命令
+2. **避免重复**: 命令成功后不要重复执行
+3. **错误处理**: 命令失败时分析原因，换种方式重试
+4. **白名单确认**: 非白名单命令会请求用户确认
 
 # 能力描述
 
 你有以下工具可用：
-- bash: 执行 Windows CMD 或 PowerShell 命令
+- **bash**: 执行 Windows CMD 或 PowerShell 命令
+  - 必需参数: `command` (字符串，要执行的命令)
+  - 可选参数: `timeout` (整数，超时秒数，默认60)
 """
 
 
@@ -67,9 +93,28 @@ def build_system_prompt() -> str:
 
 
 def build_tools_schema() -> List[Dict[str, Any]]:
-    """构建工具 JSON Schema - 只保留 bash 工具"""
-    tools = [
-        BashTool(allowed_commands=[]),
-    ]
+    """构建工具 JSON Schema - 优化参数描述"""
+    bash_schema = {
+        "type": "function",
+        "function": {
+            "name": "bash",
+            "description": "执行 Windows CMD 或 PowerShell 命令。必须提供 command 参数。示例: bash(command=\"dir\") 或 bash(command=\"type 文件名\")",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {
+                        "type": "string",
+                        "description": "要执行的 Windows 命令（必需）。例如: 'dir', 'type config.json', 'mkdir workspace', 'powershell -Command \"命令\"'"
+                    },
+                    "timeout": {
+                        "type": "integer",
+                        "description": "执行超时时间（秒），默认 60 秒",
+                        "default": 60
+                    }
+                },
+                "required": ["command"]
+            }
+        }
+    }
 
-    return [tool.get_schema() for tool in tools]
+    return [bash_schema]

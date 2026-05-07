@@ -57,14 +57,12 @@ class ReactAgent:
             print(f"|-- [Thinking] {content}")
 
     def _print_assistant_content(self, content: str):
-        """打印 assistant 的文本内容（非工具调用部分）"""
+        """打印 assistant 的文本内容（非工具调用部分）- 不截断"""
         if self.verbose and content and content.strip():
-            # 截断显示，避免过长
-            display = content[:300] + "..." if len(content) > 300 else content
             try:
-                print(f"|-- [Thought] {display}")
+                print(f"|-- [Thought] {content}")
             except UnicodeEncodeError:
-                safe_display = display.encode('gbk', errors='replace').decode('gbk')
+                safe_display = content.encode('gbk', errors='replace').decode('gbk')
                 print(f"|-- [Thought] {safe_display}")
 
     def _print_tool_call(self, name: str, args: Dict[str, Any]):
