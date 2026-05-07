@@ -46,42 +46,63 @@ class ReactAgent:
             self.config.allowed_commands = value
             self.config.save()
 
-    def _print_thinking(self, content: str):
-        """打印思考过程"""
+    def _print_separator(self, label: str = ""):
+        """打印分隔线"""
         if self.verbose:
-            print(f"|-- [Thinking] {content}")
+            if label:
+                print(f"\n{'='*50}\n  {label}\n{'='*50}")
+            else:
+                print(f"\n{'='*50}\n")
+
+    def _print_thinking(self, content: str):
+        """打印思考过程（不用于流式输出）"""
+        pass  # 流式输出时不再单独打印 thinking
+
+    def _print_stream_start(self, stream_type: str):
+        """流式输出开始标记"""
+        if self.verbose:
+            labels = {
+                "thinking": "[ Extended Thinking 开始 ]",
+                "text": "[ Response 开始 ]"
+            }
+            print(f"\n|  {labels.get(stream_type, stream_type)}")
+
+    def _print_stream_end(self, stream_type: str):
+        """流式输出结束标记"""
+        if self.verbose:
+            labels = {
+                "thinking": "[ Extended Thinking 结束 ]",
+                "text": "[ Response 结束 ]"
+            }
+            print(f"|  {labels.get(stream_type, stream_type)}")
 
     def _print_content_block(self, block):
-        """打印内容块"""
+        """打印内容块（用于非流式场景如 tool_use）"""
         if self.verbose:
             # 处理 Pydantic 对象或字典
             if hasattr(block, 'type'):
                 block_type = block.type
-                if block_type == "text":
-                    text = block.text if hasattr(block, 'text') else ""
-                    print(f"|-- [Text] {text[:100]}...")
-                elif block_type == "thinking":
-                    print(f"|-- [Thinking] ...")
-                elif block_type == "tool_use":
+                if block_type == "tool_use":
                     name = block.name if hasattr(block, 'name') else ""
                     args = block.input if hasattr(block, 'input') else {}
-                    print(f"|-- [Tool Use] {name}({args})")
+                    print(f"|  -> [Tool Call] {name}({args})")
                 elif block_type == "tool_result":
                     content = block.content if hasattr(block, 'content') else ""
                     if isinstance(content, str):
-                        content = content[:100]
-                    print(f"|-- [Tool Result] {content}...")
+                        content = content[:150] + "..." if len(content) > 150 else content
+                    print(f"|     [Tool Result] {content}")
             else:
                 # 处理字典格式
                 block_type = block.get("type", "unknown")
-                if block_type == "text":
-                    text = block.get("text", "")
-                    print(f"|-- [Text] {text[:100]}...")
-                elif block_type == "thinking":
-                    print(f"|-- [Thinking] ...")
-                elif block_type == "tool_use":
+                if block_type == "tool_use":
                     name = block.get("name", "")
                     args = block.get("input", {})
+                    print(f"|  -> [Tool Call] {name}({args})")
+                elif block_type == "tool_result":
+                    content = block.get("content", "")
+                    if isinstance(content, str):
+                        content = content[:150] + "..." if len(content) > 150 else content
+                    print(f"|     [Tool Result] {content}")
                     print(f"|-- [Tool Use] {name}({args})")
                 elif block_type == "tool_result":
                     content = block.get("content", "")[:100]
@@ -147,7 +168,8 @@ class ReactAgent:
             # 流式响应处理
             response_content = []
             has_tool_use = False
-            full_text_output = []  # 收集流式文本用于最终返回
+            thinking_content = []
+            text_output = []
 
             with self.client.messages.stream(
                 model=self.model,
@@ -158,11 +180,11 @@ class ReactAgent:
                 thinking=thinking_param,
                 timeout=DEFAULT_TIMEOUT
             ) as stream:
+                # 流式输出 text
                 for text_data in stream.text_stream:
                     if text_data:
-                        if self.verbose:
-                            print(text_data, end="", flush=True)
-                        full_text_output.append(text_data)
+                        print(text_data, end="", flush=True)
+                        text_output.append(text_data)
                 response = stream.get_final_message()
 
             # 解析完整的 response.content
@@ -171,15 +193,19 @@ class ReactAgent:
 
                 if block.type == "tool_use":
                     has_tool_use = True
+                    print()  # 换行，因为流式输出可能在 text 中间
                     self._print_content_block(block)
                 elif block.type == "thinking" and block.thinking:
-                    self._print_thinking(f"[Thinking]\n{block.thinking}")
-                elif block.type == "text" and block.text:
-                    # 流式已输出，这里只打印标签
-                    self._print_thinking(f"[Text] (已通过流式输出)")
+                    thinking_content.append(block.thinking)
 
-            if self.verbose:
-                print()  # 流式输出后的换行
+            # 打印 Extended Thinking 内容（带标记）
+            if thinking_content:
+                print("\n" + "="*50)
+                print("  [ Extended Thinking ]")
+                print("="*50)
+                for th in thinking_content:
+                    print(th)
+                print("="*50)
 
             # 6. 无 tool_use，结束循环
             if not has_tool_use:
