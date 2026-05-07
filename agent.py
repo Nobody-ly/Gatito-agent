@@ -192,12 +192,29 @@ class ReactAgent:
 
                 if block.type == "tool_use":
                     has_tool_use = True
-                    print()  # 换行
                     self._print_content_block(block)
                 elif block.type == "thinking" and block.thinking:
                     thinking_content.append(block.thinking)
                 elif block.type == "text" and block.text:
                     text_content.append(block.text)
+
+            # 打印 Extended Thinking 内容
+            if thinking_content:
+                print("\n" + "="*50)
+                print("  [ Extended Thinking ]")
+                print("="*50)
+                for th in thinking_content:
+                    print(th)
+                print("="*50)
+
+            # 打印 Text 内容
+            if text_content:
+                print("\n" + "="*50)
+                print("  [ Response ]")
+                print("="*50)
+                for txt in text_content:
+                    print(txt)
+                print("="*50)
 
             # 6. 无 tool_use，结束循环
             if not has_tool_use:
