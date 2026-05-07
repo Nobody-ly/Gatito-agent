@@ -68,9 +68,10 @@ powershell -Command "Get-Content '文件路径' | Select-Object -First 10"
 # 执行规则
 
 1. **一次一个命令**: 每次只执行一条命令
-2. **避免重复**: 命令成功后不要重复执行
-3. **错误处理**: 命令失败时分析原因，换种方式重试
+2. **禁止重复**: 命令成功后不要重复执行，命令失败后分析原因再尝试不同方法
+3. **错误处理**: 命令失败时分析原因，换种方式重试，不要重复相同的失败命令
 4. **白名单确认**: 非白名单命令会请求用户确认
+5. **避免循环**: 如果某个命令失败，不要反复尝试相同的命令，应该思考其他解决方案
 
 # 能力描述
 
@@ -93,28 +94,23 @@ def build_system_prompt() -> str:
 
 
 def build_tools_schema() -> List[Dict[str, Any]]:
-    """构建工具 JSON Schema - 优化参数描述"""
+    """构建 Anthropic 格式的工具 JSON Schema"""
     bash_schema = {
-        "type": "function",
-        "function": {
-            "name": "bash",
-            "description": "执行 Windows CMD 或 PowerShell 命令。必须提供 command 参数。示例: bash(command=\"dir\") 或 bash(command=\"type 文件名\")",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "command": {
-                        "type": "string",
-                        "description": "要执行的 Windows 命令（必需）。例如: 'dir', 'type config.json', 'mkdir workspace', 'powershell -Command \"命令\"'"
-                    },
-                    "timeout": {
-                        "type": "integer",
-                        "description": "执行超时时间（秒），默认 60 秒",
-                        "default": 60
-                    }
+        "name": "bash",
+        "description": "执行 Windows CMD 或 PowerShell 命令。每次只执行一条命令，禁止重复执行。",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "command": {
+                    "type": "string",
+                    "description": "要执行的 Windows 命令（必需）。例如: 'dir', 'type config.json', 'mkdir workspace'"
                 },
-                "required": ["command"]
-            }
+                "timeout": {
+                    "type": "integer",
+                    "description": "执行超时时间（秒），默认 60 秒"
+                }
+            },
+            "required": ["command"]
         }
     }
-
     return [bash_schema]
