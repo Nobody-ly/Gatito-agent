@@ -48,49 +48,35 @@
                               [ 迭 代 1 ]
 ================================================================================
 
---------------------------------------------------------------------------------
   [ Thinking ]
---------------------------------------------------------------------------------
-Thinking 内容完整显示（不截断）
+  思考内容完整显示...
 
 
---------------------------------------------------------------------------------
   [ Tool Call ]
---------------------------------------------------------------------------------
   -> bash({"command": "..."})
-     [Result] {"success": true, "output": "...截断显示...", "error": null}
+     Result: {"success": true, "output": "...截断显示..."}
 
 
---------------------------------------------------------------------------------
   [ Response ]
---------------------------------------------------------------------------------
-Response 内容完整显示（不截断）
+  最终回复内容完整显示...
 
-================================================================================
-                            [ 迭 代 1 完 成 ]
-================================================================================
-```
 
-### 多轮输出格式
-
-```
-================================================================================
-                              [ 迭 代 1 ]
-================================================================================
-[Thinking 区块]
-[Tool Call 1 -> Result 1 配对]
-[Tool Call 2 -> Result 2 配对]（如果有多次工具调用）
 
 ================================================================================
                               [ 迭 代 2 ]
 ================================================================================
-[Thinking 区块]
-[Tool Call -> Result 配对]
 
-================================================================================
-                          [ 迭 代 3 完 成 ]
-================================================================================
-[Response 区块]
+  [ Thinking ]
+  思考内容...
+
+
+  [ Tool Call ]
+  -> bash({"command": "..."})
+     Result: {...}
+
+
+  [ Response ]
+  最终回复内容...
 ```
 
 ### 输出规范
@@ -98,11 +84,11 @@ Response 内容完整显示（不截断）
 | 元素 | 分隔线 | 截断 | 缩进 |
 |------|-------|------|------|
 | 轮次标题 | 80个 `=` | - | 居中 |
-| Thinking | 40个 `-` | 不截断 | 2空格 |
-| Tool Call | 40个 `-` | 不截断 | 2空格 |
-| Tool Result | - | 截断200字符 | 5空格 |
-| Response | 40个 `-` | 不截断 | 2空格 |
-| 轮次结束 | 80个 `=` | - | 居中 |
+| Thinking | 无 | 不截断 | 2空格 |
+| Tool Call | 无 | 不截断 | 2空格 |
+| Tool Result | 无 | 截断200字符 | 5空格 |
+| Response | 无 | 不截断 | 2空格 |
+| 轮次间隔 | 2行空行 | - | - |
 
 ### 轮次间隔
 
@@ -111,44 +97,26 @@ Response 内容完整显示（不截断）
 ## 打印方法设计
 
 ```python
-def _print_iteration_start(iteration: int):
+def _print_iteration_start(i):
     """打印迭代开始标记"""
-    print("\n" + "="*80)
-    print(f"{'':^40}[ 迭 代 {iteration} ]{'':^40}")
-    print("="*80 + "\n")
+    print(f"\n{'='*80}\n{'[ 迭 代 ' + str(i) + ' ]':^80}\n{'='*80}\n")
 
-def _print_thinking(content: str):
+def _print_thinking(content):
     """打印 Thinking 内容"""
-    print("-"*80)
-    print("  [ Thinking ]")
-    print("-"*80)
-    print(content)
+    print(f"  [ Thinking ]\n  {content}\n")
 
-def _print_tool_call(name: str, args: dict):
+def _print_tool_call(name, args):
     """打印 Tool Call"""
-    print("-"*80)
-    print("  [ Tool Call ]")
-    print("-"*80)
-    print(f"  -> {name}({args})")
+    print(f"  [ Tool Call ]\n  -> {name}({args})")
 
-def _print_tool_result(result: str):
+def _print_tool_result(result):
     """打印 Tool Result（配对在 Tool Call 后）"""
     display = result[:200] + "..." if len(result) > 200 else result
-    print(f"     [Result] {display}")
+    print(f"     Result: {display}\n")
 
-def _print_response(content: str):
+def _print_response(content):
     """打印 Response 内容"""
-    print("-"*80)
-    print("  [ Response ]")
-    print("-"*80)
-    print(content)
-
-def _print_iteration_end(iteration: int, completed: bool = False):
-    """打印迭代结束标记"""
-    status = " 完 成 " if completed else ""
-    print("\n" + "="*80)
-    print(f"{'':^40}[ 迭 代 {iteration}{status} ]{'':^40}")
-    print("="*80 + "\n\n")  # 两行空行间隔
+    print(f"  [ Response ]\n  {content}\n")
 ```
 
 ## 数据结构
@@ -179,3 +147,4 @@ class IterationResult:
 - 删除 `_print_stream_end`
 - 删除 `_print_content_block`（被新方法替代）
 - 删除 `_print_thinking`（用新方法替代）
+- 删除 `_print_iteration_end`（不再需要结尾标记）
