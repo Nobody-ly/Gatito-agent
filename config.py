@@ -13,10 +13,19 @@ class ApiConfig(BaseModel):
     model: str = "glm-5"
 
 
+class ExtendedThinkingConfig(BaseModel):
+    """扩展思考配置"""
+    enabled: bool = True
+    budget_tokens: int = 10000
+
+
 class Config(BaseModel):
     """应用配置"""
     api: ApiConfig
     allowed_commands: List[str] = Field(default_factory=list)
+    extended_thinking: ExtendedThinkingConfig = Field(
+        default_factory=ExtendedThinkingConfig
+    )
 
     @classmethod
     def load(cls, config_path: str = "config.json") -> "Config":
