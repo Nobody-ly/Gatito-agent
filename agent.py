@@ -47,7 +47,7 @@ class ReactAgent:
 
     def _print_iteration_start(self, i: int):
         """打印迭代开始标记"""
-        print(f"\n{'='*80}\n{'[ 迭 代 ' + str(i) + ' ]':^80}\n{'='*80}\n")
+        print(f"\n\n{'='*80}\n{'[ 迭 代 ' + str(i) + ' ]':^80}\n{'='*80}\n")
 
     def _print_thinking(self, content: str):
         """打印 Thinking 内容"""
