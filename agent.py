@@ -99,8 +99,7 @@ class ReactAgent:
         user_content = [ContentBlock(type="text", text=user_input)]
         self.memory.add_message("user", user_content)
 
-        # 3. 添加到当前轮次 messages
-        messages.append({"role": "user", "content": user_content})
+        # 3. user 消息已通过 add_message 添加到 memory，ReAct 循环中会重建 messages
 
         # ReAct 循环
         for iteration in range(MAX_ITERATIONS):
