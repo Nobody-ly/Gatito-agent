@@ -147,6 +147,8 @@ class SessionMemory:
 
     def get_messages_for_llm(self) -> List[Dict[str, Any]]:
         """返回 Anthropic 格式的消息列表"""
+        if not self.current_session:
+            return []
         messages = []
         for msg in self.current_session.messages:
             content = []
