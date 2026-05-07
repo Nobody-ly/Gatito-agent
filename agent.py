@@ -165,13 +165,12 @@ class ReactAgent:
             # 打印 thinking blocks
             for block in response.content:
                 if block.type == "thinking" and block.thinking:
-                    thinking_preview = block.thinking[:200] + "..." if len(block.thinking) > 200 else block.thinking
-                    self._print_thinking(f"[Thinking] {thinking_preview}")
+                    self._print_thinking(f"[Thinking]\n{block.thinking}")
 
             # 打印 text blocks
             for block in response.content:
                 if block.type == "text" and block.text:
-                    self._print_thinking(f"[Text] {block.text[:100]}...")
+                    self._print_thinking(f"[Text]\n{block.text}")
 
             # 6. 无 tool_use，结束循环
             if not has_tool_use:

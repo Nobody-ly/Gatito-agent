@@ -76,7 +76,8 @@ class BashTool(BaseTool):
                 command,
                 shell=True,
                 capture_output=True,
-                text=True,
+                encoding='utf-8',
+                errors='replace',
                 timeout=timeout
             )
 
@@ -86,7 +87,7 @@ class BashTool(BaseTool):
 
             return ToolResult(
                 success=result.returncode == 0,
-                output=output.strip(),
+                output=output.strip() if output else "",
                 error=None if result.returncode == 0 else f"退出码: {result.returncode}"
             )
 
