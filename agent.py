@@ -120,12 +120,17 @@ class ReactAgent:
         # ReAct 循环
         for iteration in range(MAX_ITERATIONS):
             # 4. 调用 LLM (system 单独传递)
+            thinking_param = (
+                {"type": "enabled", "budget_tokens": self.config.extended_thinking.budget_tokens}
+                if self.config.extended_thinking.enabled
+                else {"type": "disabled"}
+            )
             response = self.client.messages.create(
                 model=self.model,
                 system=build_system_prompt(),
                 messages=messages,
                 tools=build_tools_schema(),
-                thinking=self.config.extended_thinking
+                thinking=thinking_param
             )
 
             # 5. 解析 response.content
@@ -154,7 +159,11 @@ class ReactAgent:
                 # 保存 assistant 消息
                 self.memory.add_message("assistant", response_content)
                 messages.append({"role": "assistant", "content": response_content})
-                return response.text if hasattr(response, 'text') else ""
+                # 从 content blocks 中提取 text
+                for block in response.content:
+                    if block.type == "text" and block.text:
+                        return block.text
+                return ""
 
             # 7. 处理 tool_use: 先记录 assistant，再执行工具，最后记录 tool_result
             tool_results = []
