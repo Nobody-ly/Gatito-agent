@@ -13,6 +13,7 @@ from prompt import build_system_prompt, build_tools_schema
 
 
 MAX_ITERATIONS = 20
+DEFAULT_MAX_TOKENS = 8192
 
 
 class ReactAgent:
@@ -38,9 +39,6 @@ class ReactAgent:
             ),
         }
 
-        # 获取工具 schema
-        self.tools_schema = build_tools_schema()
-
     def _save_config(self, key: str, value: Any) -> None:
         """保存配置回调"""
         if key == "allowed_commands":
@@ -52,22 +50,41 @@ class ReactAgent:
         if self.verbose:
             print(f"|-- [Thinking] {content}")
 
-    def _print_content_block(self, block: Dict):
+    def _print_content_block(self, block):
         """打印内容块"""
         if self.verbose:
-            block_type = block.get("type", "unknown")
-            if block_type == "text":
-                text = block.get("text", "")
-                print(f"|-- [Text] {text[:100]}...")
-            elif block_type == "thinking":
-                print(f"|-- [Thinking] ...")
-            elif block_type == "tool_use":
-                name = block.get("name", "")
-                args = block.get("input", {})
-                print(f"|-- [Tool Use] {name}({args})")
-            elif block_type == "tool_result":
-                content = block.get("content", "")[:100]
-                print(f"|-- [Tool Result] {content}...")
+            # 处理 Pydantic 对象或字典
+            if hasattr(block, 'type'):
+                block_type = block.type
+                if block_type == "text":
+                    text = block.text if hasattr(block, 'text') else ""
+                    print(f"|-- [Text] {text[:100]}...")
+                elif block_type == "thinking":
+                    print(f"|-- [Thinking] ...")
+                elif block_type == "tool_use":
+                    name = block.name if hasattr(block, 'name') else ""
+                    args = block.input if hasattr(block, 'input') else {}
+                    print(f"|-- [Tool Use] {name}({args})")
+                elif block_type == "tool_result":
+                    content = block.content if hasattr(block, 'content') else ""
+                    if isinstance(content, str):
+                        content = content[:100]
+                    print(f"|-- [Tool Result] {content}...")
+            else:
+                # 处理字典格式
+                block_type = block.get("type", "unknown")
+                if block_type == "text":
+                    text = block.get("text", "")
+                    print(f"|-- [Text] {text[:100]}...")
+                elif block_type == "thinking":
+                    print(f"|-- [Thinking] ...")
+                elif block_type == "tool_use":
+                    name = block.get("name", "")
+                    args = block.get("input", {})
+                    print(f"|-- [Tool Use] {name}({args})")
+                elif block_type == "tool_result":
+                    content = block.get("content", "")[:100]
+                    print(f"|-- [Tool Result] {content}...")
 
     def _print_tool_result(self, result: str):
         """打印工具结果"""
@@ -127,6 +144,7 @@ class ReactAgent:
             )
             response = self.client.messages.create(
                 model=self.model,
+                max_tokens=DEFAULT_MAX_TOKENS,
                 system=build_system_prompt(),
                 messages=messages,
                 tools=build_tools_schema(),

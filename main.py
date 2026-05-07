@@ -19,7 +19,7 @@ def print_banner():
     banner = """
   ╔═══════════════════════════════════════╗
   ║         CLI Agent v0.1.0              ║
-  ║     基于 OpenAI SDK ReAct 实现         ║
+  ║     基于 Anthropic SDK ReAct 实现       ║
   ╚═══════════════════════════════════════╝
     """
     console.print(banner, style="bold cyan")
