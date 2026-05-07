@@ -180,32 +180,24 @@ class ReactAgent:
                 thinking=thinking_param,
                 timeout=DEFAULT_TIMEOUT
             ) as stream:
-                # 流式输出 text
-                for text_data in stream.text_stream:
-                    if text_data:
-                        print(text_data, end="", flush=True)
-                        text_output.append(text_data)
-                response = stream.get_final_message()
+                # 收集流式输出
+                thinking_content = []
+                text_content = []
+                final_response = stream.get_final_message()
+                # 流式输出已完成，以上下文管理器的结果为准
 
-            # 解析完整的 response.content
-            for block in response.content:
+            # 使用完整响应解析 content
+            for block in final_response.content:
                 response_content.append(block)
 
                 if block.type == "tool_use":
                     has_tool_use = True
-                    print()  # 换行，因为流式输出可能在 text 中间
+                    print()  # 换行
                     self._print_content_block(block)
                 elif block.type == "thinking" and block.thinking:
                     thinking_content.append(block.thinking)
-
-            # 打印 Extended Thinking 内容（带标记）
-            if thinking_content:
-                print("\n" + "="*50)
-                print("  [ Extended Thinking ]")
-                print("="*50)
-                for th in thinking_content:
-                    print(th)
-                print("="*50)
+                elif block.type == "text" and block.text:
+                    text_content.append(block.text)
 
             # 6. 无 tool_use，结束循环
             if not has_tool_use:

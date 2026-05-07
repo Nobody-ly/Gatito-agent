@@ -76,14 +76,21 @@ class BashTool(BaseTool):
                 command,
                 shell=True,
                 capture_output=True,
-                encoding='utf-8',
-                errors='replace',
                 timeout=timeout
             )
 
-            output = result.stdout
+            # Windows 上 stdout/stderr 通常是 GBK 编码，需要正确处理
+            try:
+                output = result.stdout.decode('gbk', errors='replace') if result.stdout else ""
+            except Exception:
+                output = result.stdout.decode('utf-8', errors='replace') if result.stdout else ""
+
             if result.stderr:
-                output += f"\n[stderr]: {result.stderr}"
+                try:
+                    stderr = result.stderr.decode('gbk', errors='replace')
+                except Exception:
+                    stderr = result.stderr.decode('utf-8', errors='replace')
+                output += f"\n[stderr]: {stderr}"
 
             return ToolResult(
                 success=result.returncode == 0,
