@@ -164,8 +164,9 @@ class ReactAgent:
 
             # 打印 thinking blocks
             for block in response.content:
-                if block.type == "thinking":
-                    self._print_thinking("[Extended Thinking]")
+                if block.type == "thinking" and block.thinking:
+                    thinking_preview = block.thinking[:200] + "..." if len(block.thinking) > 200 else block.thinking
+                    self._print_thinking(f"[Thinking] {thinking_preview}")
 
             # 打印 text blocks
             for block in response.content:
