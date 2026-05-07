@@ -46,78 +46,26 @@ class ReactAgent:
             self.config.allowed_commands = value
             self.config.save()
 
-    def _print_separator(self, label: str = ""):
-        """打印分隔线"""
-        if self.verbose:
-            if label:
-                print(f"\n{'='*50}\n  {label}\n{'='*50}")
-            else:
-                print(f"\n{'='*50}\n")
+    def _print_iteration_start(self, i: int):
+        """打印迭代开始标记"""
+        print(f"\n{'='*80}\n{'[ 迭 代 ' + str(i) + ' ]':^80}\n{'='*80}\n")
 
     def _print_thinking(self, content: str):
-        """打印思考过程（不用于流式输出）"""
-        pass  # 流式输出时不再单独打印 thinking
+        """打印 Thinking 内容"""
+        print(f"  [ Thinking ]\n  {content}\n")
 
-    def _print_stream_start(self, stream_type: str):
-        """流式输出开始标记"""
-        if self.verbose:
-            labels = {
-                "thinking": "[ Extended Thinking 开始 ]",
-                "text": "[ Response 开始 ]"
-            }
-            print(f"\n|  {labels.get(stream_type, stream_type)}")
-
-    def _print_stream_end(self, stream_type: str):
-        """流式输出结束标记"""
-        if self.verbose:
-            labels = {
-                "thinking": "[ Extended Thinking 结束 ]",
-                "text": "[ Response 结束 ]"
-            }
-            print(f"|  {labels.get(stream_type, stream_type)}")
-
-    def _print_content_block(self, block):
-        """打印内容块（用于非流式场景如 tool_use）"""
-        if self.verbose:
-            # 处理 Pydantic 对象或字典
-            if hasattr(block, 'type'):
-                block_type = block.type
-                if block_type == "tool_use":
-                    name = block.name if hasattr(block, 'name') else ""
-                    args = block.input if hasattr(block, 'input') else {}
-                    print(f"|  -> [Tool Call] {name}({args})")
-                elif block_type == "tool_result":
-                    content = block.content if hasattr(block, 'content') else ""
-                    if isinstance(content, str):
-                        content = content[:150] + "..." if len(content) > 150 else content
-                    print(f"|     [Tool Result] {content}")
-            else:
-                # 处理字典格式
-                block_type = block.get("type", "unknown")
-                if block_type == "tool_use":
-                    name = block.get("name", "")
-                    args = block.get("input", {})
-                    print(f"|  -> [Tool Call] {name}({args})")
-                elif block_type == "tool_result":
-                    content = block.get("content", "")
-                    if isinstance(content, str):
-                        content = content[:150] + "..." if len(content) > 150 else content
-                    print(f"|     [Tool Result] {content}")
-                    print(f"|-- [Tool Use] {name}({args})")
-                elif block_type == "tool_result":
-                    content = block.get("content", "")[:100]
-                    print(f"|-- [Tool Result] {content}...")
+    def _print_tool_call(self, name: str, args: dict):
+        """打印 Tool Call"""
+        print(f"  [ Tool Call ]\n  -> {name}({args})")
 
     def _print_tool_result(self, result: str):
-        """打印工具结果"""
-        if self.verbose:
-            display = result[:200] + "..." if len(result) > 200 else result
-            status = "[OK]" if '"success": true' in result[:50].lower() else "[FAIL]"
-            try:
-                print(f"|   `-- {status} {display}")
-            except UnicodeEncodeError:
-                safe_display = display.encode('gbk', errors='replace').decode('gbk')
-                print(f"|   `-- {status} {safe_display}")
+        """打印 Tool Result（配对在 Tool Call 后）"""
+        display = result[:200] + "..." if len(result) > 200 else result
+        print(f"     Result: {display}\n")
+
+    def _print_response(self, content: str):
+        """打印 Response 内容"""
+        print(f"  [ Response ]\n  {content}\n")
 
     def execute_tool(self, tool_name: str, arguments: Dict[str, Any]) -> str:
         """执行工具并返回 JSON 结果"""
