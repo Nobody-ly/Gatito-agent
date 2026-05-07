@@ -8,19 +8,23 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
-class ToolCall(BaseModel):
-    """工具调用记录"""
-    id: str = ""
-    name: str = ""
-    arguments: Dict[str, Any] = Field(default_factory=dict)
+class ContentBlock(BaseModel):
+    """Anthropic Content Block"""
+    type: str  # text, thinking, tool_use, tool_result
+    text: Optional[str] = None
+    thinking: Optional[str] = None
+    signature: Optional[str] = None
+    id: Optional[str] = None
+    name: Optional[str] = None
+    input: Optional[Dict[str, Any]] = None
+    tool_use_id: Optional[str] = None
+    content: Optional[str] = None
 
 
 class Message(BaseModel):
     """消息记录"""
-    role: str  # user, assistant, system, tool
-    content: str = ""
-    tool_calls: List[ToolCall] = Field(default_factory=list)
-    tool_call_id: Optional[str] = None
+    role: str  # user, assistant
+    content: List[ContentBlock] = Field(default_factory=list)
 
 
 class Session(BaseModel):
@@ -34,6 +38,27 @@ class Session(BaseModel):
     def update_time(self):
         """更新修改时间"""
         self.updated_at = datetime.now().isoformat()
+
+
+# Helper functions
+def add_text_block(text: str) -> ContentBlock:
+    """创建文本块"""
+    return ContentBlock(type="text", text=text)
+
+
+def add_thinking_block(thinking: str, signature: str = "") -> ContentBlock:
+    """创建思考块"""
+    return ContentBlock(type="thinking", thinking=thinking, signature=signature)
+
+
+def add_tool_use_block(id: str, name: str, input: Dict) -> ContentBlock:
+    """创建工具调用块"""
+    return ContentBlock(type="tool_use", id=id, name=name, input=input)
+
+
+def add_tool_result_block(tool_use_id: str, content: str) -> ContentBlock:
+    """创建工具结果块"""
+    return ContentBlock(type="tool_result", tool_use_id=tool_use_id, content=content)
 
 
 class SessionMemory:
@@ -107,49 +132,49 @@ class SessionMemory:
         with open(filepath, "w", encoding="utf-8") as f:
             json.dump(self.current_session.model_dump(), f, indent=2, ensure_ascii=False)
 
-    def add_message(self, role: str, content: str = "", tool_calls: List[ToolCall] = None, tool_call_id: str = None) -> Message:
+    def add_message(self, role: str, content_blocks: List[ContentBlock]) -> Message:
         """添加消息"""
         if not self.current_session:
             self.create_session()
 
         message = Message(
             role=role,
-            content=content,
-            tool_calls=tool_calls or [],
-            tool_call_id=tool_call_id
+            content=content_blocks
         )
         self.current_session.messages.append(message)
         self.save_session()
         return message
 
     def get_messages_for_llm(self) -> List[Dict[str, Any]]:
-        """获取 OpenAI 格式的消息列表"""
-        if not self.current_session:
-            return []
-
+        """返回 Anthropic 格式的消息列表"""
         messages = []
         for msg in self.current_session.messages:
-            msg_dict = {"role": msg.role, "content": msg.content}
-
-            if msg.tool_calls:
-                msg_dict["tool_calls"] = [
-                    {
-                        "id": tc.id,
-                        "type": "function",
-                        "function": {
-                            "name": tc.name,
-                            "arguments": json.dumps(tc.arguments, ensure_ascii=False)
-                        }
-                    }
-                    for tc in msg.tool_calls
-                ]
-
-            if msg.tool_call_id:
-                msg_dict["tool_call_id"] = msg.tool_call_id
-
-            messages.append(msg_dict)
-
+            content = []
+            for block in msg.content:
+                block_dict = {"type": block.type}
+                if block.text:
+                    block_dict["text"] = block.text
+                if block.thinking:
+                    block_dict["thinking"] = block.thinking
+                if block.signature:
+                    block_dict["signature"] = block.signature
+                if block.id:
+                    block_dict["id"] = block.id
+                if block.name:
+                    block_dict["name"] = block.name
+                if block.input:
+                    block_dict["input"] = block.input
+                if block.tool_use_id:
+                    block_dict["tool_use_id"] = block.tool_use_id
+                if block.content is not None:
+                    block_dict["content"] = block.content
+                content.append(block_dict)
+            messages.append({"role": msg.role, "content": content})
         return messages
+
+    def get_all(self) -> List[Dict[str, Any]]:
+        """获取所有消息，与 get_messages_for_llm 相同"""
+        return self.get_messages_for_llm()
 
     def get_context_summary(self) -> str:
         """获取会话摘要"""
@@ -157,6 +182,6 @@ class SessionMemory:
             return "无活动会话"
 
         msg_count = len(self.current_session.messages)
-        tool_count = sum(len(m.tool_calls) for m in self.current_session.messages)
+        block_count = sum(len(m.content) for m in self.current_session.messages)
 
-        return f"会话: {self.current_session.name} | 消息: {msg_count} | 工具调用: {tool_count}"
+        return f"会话: {self.current_session.name} | 消息: {msg_count} | 内容块: {block_count}"
