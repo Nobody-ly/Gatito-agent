@@ -1,4 +1,5 @@
 """Bash 工具实现"""
+import os
 import subprocess
 from typing import Any, Dict
 
@@ -14,6 +15,8 @@ class BashTool(BaseTool):
     def __init__(self, allowed_commands: list[str], config_save_callback=None):
         self.allowed_commands = [c.lower() for c in allowed_commands]
         self.config_save_callback = config_save_callback
+        # 工作目录持久化
+        self._cwd = None
 
     def is_command_allowed(self, command: str) -> bool:
         """检查命令是否在白名单中"""
@@ -57,8 +60,34 @@ class BashTool(BaseTool):
                 self.config_save_callback("allowed_commands", self.allowed_commands)
             print(f"✅ 已将 '{cmd_name}' 加入白名单")
 
+    def _update_cwd(self, command: str) -> None:
+        """检查并更新工作目录（支持 cd 命令）"""
+        stripped = command.strip()
+        if stripped.startswith("cd ") or stripped.startswith("chdir "):
+            # 提取目标目录
+            parts = stripped.split(None, 1)
+            if len(parts) > 1:
+                target = parts[1].strip()
+                # 移除引号
+                if target.startswith('"') and target.endswith('"'):
+                    target = target[1:-1]
+                elif target.startswith("'") and target.endswith("'"):
+                    target = target[1:-1]
+                # 计算新目录（相对路径基于当前 _cwd）
+                if os.path.isabs(target):
+                    new_cwd = target
+                else:
+                    new_cwd = os.path.join(self._cwd, target)
+                # 验证目录存在
+                if os.path.isdir(new_cwd):
+                    self._cwd = os.path.abspath(new_cwd)
+
     def run(self, command: str, timeout: int = 60) -> ToolResult:
         """执行命令"""
+        # 初始化工作目录（首次执行或已重置时）
+        if self._cwd is None:
+            self._cwd = os.getcwd()
+
         if not command:
             return ToolResult(False, "", "命令不能为空")
 
@@ -76,7 +105,8 @@ class BashTool(BaseTool):
                 command,
                 shell=True,
                 capture_output=True,
-                timeout=timeout
+                timeout=timeout,
+                cwd=self._cwd
             )
 
             # Windows 上 stdout/stderr 通常是 GBK 编码，需要正确处理
@@ -91,6 +121,9 @@ class BashTool(BaseTool):
                 except Exception:
                     stderr = result.stderr.decode('utf-8', errors='replace')
                 output += f"\n[stderr]: {stderr}"
+
+            # 更新工作目录
+            self._update_cwd(command)
 
             return ToolResult(
                 success=result.returncode == 0,
