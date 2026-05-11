@@ -103,15 +103,16 @@ class ReactAgent:
             messages.append(msg)
         messages.append({"role": "user", "content": user_content})
 
+        # 4. 构建 thinking_param（只构建一次，在循环外）
+        thinking_param = (
+            {"type": "enabled", "budget_tokens": self.config.extended_thinking.budget_tokens}
+            if self.config.extended_thinking.enabled
+            else {"type": "disabled"}
+        )
+
         # ReAct 循环
         for iteration in range(MAX_ITERATIONS):
-            # 4. 调用 LLM
-            thinking_param = (
-                {"type": "enabled", "budget_tokens": self.config.extended_thinking.budget_tokens}
-                if self.config.extended_thinking.enabled
-                else {"type": "disabled"}
-            )
-
+            # 5. 调用 LLM
             response = self.client.messages.create(
                 model=self.model,
                 max_tokens=DEFAULT_MAX_TOKENS,
@@ -122,7 +123,7 @@ class ReactAgent:
                 timeout=DEFAULT_TIMEOUT
             )
 
-            # 5. 解析 response.content，分类收集
+            # 6. 解析 response.content，分类收集
             thinking_blocks = []
             tool_use_blocks = []
             text_blocks = []
@@ -140,7 +141,7 @@ class ReactAgent:
             # 保存 assistant 消息到 messages
             messages.append({"role": "assistant", "content": response_content})
 
-            # 6. 输出本轮内容
+            # 7. 输出本轮内容
             self._print_iteration_start(iteration + 1)
 
             # 打印 Thinking（合并）
@@ -148,7 +149,7 @@ class ReactAgent:
                 combined_thinking = "\n".join(thinking_blocks)
                 self._print_thinking(combined_thinking)
 
-            # 7. 处理工具调用（配对展示）
+            # 8. 处理工具调用（配对展示）
             tool_results = []
             for block in tool_use_blocks:
                 tool_name = block.name
@@ -175,13 +176,14 @@ class ReactAgent:
             if tool_results:
                 messages.append({"role": "user", "content": tool_results})
 
-            # 8. 无工具调用，输出 Response 并结束
-            if not tool_use_blocks:
-                if text_blocks:
-                    combined_text = "\n".join(text_blocks)
-                    self._print_response(combined_text)
+            # 8. 输出 Text（即使同时有 tool_use_blocks）
+            if text_blocks:
+                combined_text = "\n".join(text_blocks)
+                self._print_response(combined_text)
 
-                # 9. 保存所有消息到 memory（只写一次）
+            # 9. 无工具调用，输出 Response 并结束
+            if not tool_use_blocks:
+                # 保存所有消息到 memory（只写一次）
                 for msg in messages:
                     self.memory.add_message(msg["role"], msg["content"])
                 return combined_text if text_blocks else ""
