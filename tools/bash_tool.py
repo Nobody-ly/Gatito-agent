@@ -5,6 +5,15 @@ from typing import Any, Dict
 
 from tools.base import BaseTool, ToolResult
 
+# 语义错误判断：这些命令返回特定退出码不视为错误
+EXPECTED_NONZERO = {
+    "grep": [1],      # 无匹配项
+    "findstr": [1],   # Windows 找不到（类似 grep）
+    "diff": [1],      # 有差异
+    "find": [1],      # 找不到
+    "test": [1],      # 条件不满足
+}
+
 
 class BashTool(BaseTool):
     """Bash/Shell 命令执行工具"""
@@ -82,6 +91,17 @@ class BashTool(BaseTool):
                 if os.path.isdir(new_cwd):
                     self._cwd = os.path.abspath(new_cwd)
 
+    def _is_error(self, command: str, returncode: int) -> bool:
+        """判断命令是否真正出错（考虑语义退出码）"""
+        if returncode == 0:
+            return False
+        cmd_name = command.strip().split()[0].lower()
+        # 移除 .exe 后缀
+        cmd_name = cmd_name.replace(".exe", "")
+        # 检查是否是已知返回非零却不代表错误的命令
+        expected = EXPECTED_NONZERO.get(cmd_name, [])
+        return returncode not in expected
+
     def run(self, command: str, timeout: int = 60) -> ToolResult:
         """执行命令"""
         # 初始化工作目录（首次执行或已重置时）
@@ -125,10 +145,11 @@ class BashTool(BaseTool):
             # 更新工作目录
             self._update_cwd(command)
 
+            is_err = self._is_error(command, result.returncode)
             return ToolResult(
-                success=result.returncode == 0,
+                success=not is_err,
                 output=output.strip() if output else "",
-                error=None if result.returncode == 0 else f"退出码: {result.returncode}"
+                error=f"退出码: {result.returncode}" if is_err else None
             )
 
         except subprocess.TimeoutExpired:
