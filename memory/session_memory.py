@@ -21,6 +21,36 @@ class ContentBlock(BaseModel):
     content: Optional[str] = None
 
 
+def convert_to_content_block(block) -> ContentBlock:
+    """将 Anthropic SDK 块转换为 ContentBlock"""
+    block_type = getattr(block, 'type', 'unknown')
+
+    if block_type == "text":
+        return ContentBlock(type="text", text=getattr(block, 'text', None))
+    elif block_type == "thinking":
+        return ContentBlock(
+            type="thinking",
+            thinking=getattr(block, 'thinking', None),
+            signature=getattr(block, 'signature', None)
+        )
+    elif block_type == "tool_use":
+        return ContentBlock(
+            type="tool_use",
+            id=getattr(block, 'id', None),
+            name=getattr(block, 'name', None),
+            input=getattr(block, 'input', None)
+        )
+    elif block_type == "tool_result":
+        return ContentBlock(
+            type="tool_result",
+            tool_use_id=getattr(block, 'tool_use_id', None),
+            content=str(getattr(block, 'content', None))
+        )
+    else:
+        # 未知类型，返回通用 ContentBlock
+        return ContentBlock(type=block_type)
+
+
 class Message(BaseModel):
     """消息记录"""
     role: str  # user, assistant
@@ -132,14 +162,22 @@ class SessionMemory:
         with open(filepath, "w", encoding="utf-8") as f:
             json.dump(self.current_session.model_dump(), f, indent=2, ensure_ascii=False)
 
-    def add_message(self, role: str, content_blocks: List[ContentBlock]) -> Message:
+    def add_message(self, role: str, content_blocks) -> Message:
         """添加消息"""
         if not self.current_session:
             self.create_session()
 
+        # 转换 Anthropic SDK 块为 ContentBlock
+        converted_blocks = []
+        for block in content_blocks:
+            if isinstance(block, ContentBlock):
+                converted_blocks.append(block)
+            else:
+                converted_blocks.append(convert_to_content_block(block))
+
         message = Message(
             role=role,
-            content=content_blocks
+            content=converted_blocks
         )
         self.current_session.messages.append(message)
         self.save_session()

@@ -5,6 +5,7 @@ description = "CLI Agent without LangChain dependency"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "anthropic>=0.100.0",
     "openai>=1.0.0",
     "pydantic>=2.0.0",
     "rich>=13.0.0",

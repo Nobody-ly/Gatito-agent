@@ -19,20 +19,33 @@ wheels/
 *.egg-info/
 .installed.cfg
 *.egg
+MANIFEST
 
 # Virtual environments
 .venv/
 venv/
 ENV/
+.venv
 
 # IDE
 .idea/
 .vscode/
 *.swp
 *.swo
+*~
 
-# Sessions (optional - uncomment if you don't want to track sessions)
-# sessions/
+# Project specific
+sessions/
+config.json
+create_snake.py
+update_tetris.py
+gen.ps1
+workspace/
+*.html
 
-# Local settings
+# Claude
 .claude/settings.local.json
+.claude/projects/
+
+# Lock files (uncomment if you don't want to track uv.lock)
+/uv.lock

@@ -161,7 +161,7 @@ def main():
             # 运行 Agent
             console.print(f"\n🤖 [bold]Agent[/]:")
             response = agent.run(user_input)
-            console.print(f"└── {response}")
+            # console.print(f"└── {response}")
 
             # 保存会话
             memory.save_session()
