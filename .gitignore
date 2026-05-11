@@ -49,3 +49,5 @@ workspace/
 
 # Lock files (uncomment if you don't want to track uv.lock)
 /uv.lock
+docs/
+CLAUDE.md
