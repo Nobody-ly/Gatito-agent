@@ -56,7 +56,7 @@ cli_agent_/
 ```json
 {
   "api": {
-    "base_url": "https://aicoding.bwits.cn:90/v1",
+    "base_url": "https://api.anthropic.com/v1",
     "api_key": "your-api-key",
     "model": "glm-5"
   },
