@@ -164,14 +164,10 @@ class BashTool(BaseTool):
                     "type": "string",
                     "description": """要执行的 shell 命令。
 
-重要：以下操作请优先使用专用工具，而非 bash 命令：
-- 读取文件内容：不要用 cat/head/tail
-- 搜索文件：不要用 find/ls -la
-- 搜索内容：不要用 grep/findstr
-
 # 执行规范
 - 包含空格的路径用双引号包裹
-- 长时间命令建议拆分
+- 长时间命令建议拆分或设置更长超时
+- Windows 环境使用 findstr 而非 grep
 """
                 },
                 "timeout": {
