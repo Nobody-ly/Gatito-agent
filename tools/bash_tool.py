@@ -6,7 +6,7 @@ from typing import Any, Dict
 from tools.base import BaseTool, ToolResult
 
 # 语义错误判断：这些命令返回特定退出码不视为错误
-EXPECTED_NONZERO = {
+EXPECTED_NONZERO_CODES = {
     "grep": [1],      # 无匹配项
     "findstr": [1],   # Windows 找不到（类似 grep）
     "diff": [1],      # 有差异
@@ -27,13 +27,15 @@ class BashTool(BaseTool):
         # 工作目录持久化
         self._cwd = None
 
+    def _get_command_name(self, command: str) -> str:
+        """提取命令名称（去除空格、转小写、移除 .exe 后缀）"""
+        return command.strip().split()[0].lower().replace(".exe", "")
+
     def is_command_allowed(self, command: str) -> bool:
         """检查命令是否在白名单中"""
         if not command:
             return False
-        cmd_name = command.strip().split()[0].lower()
-        cmd_name = cmd_name.replace(".exe", "")
-        return cmd_name in self.allowed_commands
+        return self._get_command_name(command) in self.allowed_commands
 
     def request_approval(self, command: str) -> tuple[bool, bool]:
         """
@@ -61,8 +63,7 @@ class BashTool(BaseTool):
 
     def add_to_whitelist(self, command: str):
         """添加命令到白名单"""
-        cmd_name = command.strip().split()[0].lower()
-        cmd_name = cmd_name.replace(".exe", "")
+        cmd_name = self._get_command_name(command)
         if cmd_name not in self.allowed_commands:
             self.allowed_commands.append(cmd_name)
             if self.config_save_callback:
@@ -95,11 +96,9 @@ class BashTool(BaseTool):
         """判断命令是否真正出错（考虑语义退出码）"""
         if returncode == 0:
             return False
-        cmd_name = command.strip().split()[0].lower()
-        # 移除 .exe 后缀
-        cmd_name = cmd_name.replace(".exe", "")
+        cmd_name = self._get_command_name(command)
         # 检查是否是已知返回非零却不代表错误的命令
-        expected = EXPECTED_NONZERO.get(cmd_name, [])
+        expected = EXPECTED_NONZERO_CODES.get(cmd_name, [])
         return returncode not in expected
 
     def run(self, command: str, timeout: int = 60) -> ToolResult:
