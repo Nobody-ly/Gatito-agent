@@ -91,20 +91,20 @@ class ReactAgent:
     def run(self, user_input: str) -> str:
         """运行 Agent"""
 
-        # 1. 获取历史消息
-        messages = self.memory.get_all()
+        # 1. 获取历史消息（只读一次）
+        history = self.memory.get_all()
 
-        # 2. 构建 user 消息并添加到 memory
+        # 2. 构建 user 消息
         user_content = [ContentBlock(type="text", text=user_input)]
-        self.memory.add_message("user", user_content)
 
-        # 3. user 消息已通过 add_message 添加到 memory，ReAct 循环中会重建 messages
+        # 3. 构建完整的 messages（history + user）
+        messages = []
+        for msg in history:
+            messages.append(msg)
+        messages.append({"role": "user", "content": user_content})
 
         # ReAct 循环
         for iteration in range(MAX_ITERATIONS):
-            # 重新从 memory 构建 messages（每轮重建）
-            messages = self.memory.get_all()
-
             # 4. 调用 LLM
             thinking_param = (
                 {"type": "enabled", "budget_tokens": self.config.extended_thinking.budget_tokens}
@@ -137,11 +137,10 @@ class ReactAgent:
                 elif block.type == "text" and block.text:
                     text_blocks.append(block.text)
 
-            # 6. 保存 assistant 消息
-            self.memory.add_message("assistant", response_content)
+            # 保存 assistant 消息到 messages
             messages.append({"role": "assistant", "content": response_content})
 
-            # 7. 输出本轮内容
+            # 6. 输出本轮内容
             self._print_iteration_start(iteration + 1)
 
             # 打印 Thinking（合并）
@@ -149,7 +148,7 @@ class ReactAgent:
                 combined_thinking = "\n".join(thinking_blocks)
                 self._print_thinking(combined_thinking)
 
-            # 8. 处理工具调用（配对展示）
+            # 7. 处理工具调用（配对展示）
             tool_results = []
             for block in tool_use_blocks:
                 tool_name = block.name
@@ -172,19 +171,22 @@ class ReactAgent:
                     "content": result
                 })
 
-            # 保存 tool_result 到 memory 和 messages
+            # 保存 tool_result 到 messages
             if tool_results:
-                self.memory.add_message("user", [ContentBlock(**tr) for tr in tool_results])
                 messages.append({"role": "user", "content": tool_results})
 
-            # 9. 无工具调用，输出 Response 并结束
+            # 8. 无工具调用，输出 Response 并结束
             if not tool_use_blocks:
                 if text_blocks:
                     combined_text = "\n".join(text_blocks)
                     self._print_response(combined_text)
-                    return combined_text
-                return ""
 
-            # 10. 有工具调用，进入下一轮循环
+                # 9. 保存所有消息到 memory（只写一次）
+                for msg in messages:
+                    self.memory.add_message(msg["role"], msg["content"])
+                return combined_text if text_blocks else ""
 
+        # 10. 保存所有消息到 memory
+        for msg in messages:
+            self.memory.add_message(msg["role"], msg["content"])
         return "抱歉，处理过程中超过了最大迭代次数。"
