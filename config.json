@@ -1,8 +1,8 @@
 {
   "api": {
-    "base_url": "https://aicoding.bwits.cn:90/v1",
-    "api_key": "sk-7AkK598cfeqah8ZPhb7014z0hd48G7iCQo7iD9h0APXYQCdb",
-    "model": "glm-5"
+    "base_url": "",
+    "api_key": "",
+    "model": ""
   },
   "allowed_commands": [
     "dir",
