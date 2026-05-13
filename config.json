@@ -22,6 +22,11 @@
     "time",
     "findstr",
     "powershell",
-    "pwd"
-  ]
+    "pwd",
+    "del"
+  ],
+  "extended_thinking": {
+    "enabled": false,
+    "budget_tokens": 10000
+  }
 }

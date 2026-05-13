@@ -15,7 +15,7 @@ class ApiConfig(BaseModel):
 
 class ExtendedThinkingConfig(BaseModel):
     """扩展思考配置"""
-    enabled: bool = True
+    enabled: bool = False
     budget_tokens: int = 10000
 
 

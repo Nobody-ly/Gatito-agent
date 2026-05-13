@@ -7,13 +7,16 @@ from anthropic import Anthropic
 from config import get_config
 from tools import BashTool
 from tools.base import ToolResult
-from memory.session_memory import SessionMemory, ContentBlock, Message
+from memory.session_memory import SessionMemory, ContentBlock
 from prompt import build_system_prompt, build_tools_schema
 
 
-MAX_ITERATIONS = 20
+MAX_ITERATIONS = 200
 DEFAULT_MAX_TOKENS = 8192
 DEFAULT_TIMEOUT = 300  # 5分钟超时
+
+# 流式输出控制：True=流式获取（默认），False=非流式
+USE_STREAMING = True
 
 
 class ReactAgent:
@@ -66,6 +69,39 @@ class ReactAgent:
         """打印 Response 内容"""
         print(f"  [ Response ]\n  {content}\n")
 
+    def _build_request_kwargs(self, messages: list) -> Dict[str, Any]:
+        """Build Anthropic request kwargs with compatibility defaults."""
+        request_kwargs = {
+            "model": self.model,
+            "max_tokens": DEFAULT_MAX_TOKENS,
+            "system": build_system_prompt(),
+            "messages": messages,
+            "tools": build_tools_schema(),
+            "timeout": DEFAULT_TIMEOUT,
+        }
+
+        if self.config.extended_thinking.enabled:
+            request_kwargs["thinking"] = {
+                "type": "enabled",
+                "budget_tokens": min(
+                    self.config.extended_thinking.budget_tokens,
+                    DEFAULT_MAX_TOKENS - 1,
+                ),
+            }
+
+        return request_kwargs
+
+    def _stream_response(self, messages: list) -> Any:
+        """流式获取 LLM 响应，完整接收后返回
+
+        Args:
+            messages: 消息列表
+        Returns:
+            Anthropic response 对象
+        """
+        with self.client.messages.stream(**self._build_request_kwargs(messages)) as stream:
+            return stream.get_final_message()
+
     def execute_tool(self, tool_name: str, arguments: Dict[str, Any]) -> str:
         """执行工具并返回 JSON 结果"""
         if tool_name not in self.tools:
@@ -89,48 +125,31 @@ class ReactAgent:
             }, ensure_ascii=False)
 
     def run(self, user_input: str) -> str:
-        """运行 Agent"""
+        """运行 Agent - 即时存储版本"""
 
-        # 1. 获取历史消息（只读一次）
-        history = self.memory.get_all()
-
-        # 2. 构建 user 消息
+        # 1. user input 立即存入 memory
         user_content = [ContentBlock(type="text", text=user_input)]
+        self.memory.add_message("user", user_content)
 
-        # 3. 构建完整的 messages（history + user）
-        messages = []
-        for msg in history:
-            messages.append(msg)
-        messages.append({"role": "user", "content": user_content})
-
-        # 4. 构建 thinking_param（只构建一次，在循环外）
-        thinking_param = (
-            {"type": "enabled", "budget_tokens": self.config.extended_thinking.budget_tokens}
-            if self.config.extended_thinking.enabled
-            else {"type": "disabled"}
-        )
-
-        # ReAct 循环
+        # 2. ReAct 循环
         for iteration in range(MAX_ITERATIONS):
-            # 5. 调用 LLM
-            response = self.client.messages.create(
-                model=self.model,
-                max_tokens=DEFAULT_MAX_TOKENS,
-                system=build_system_prompt(),
-                messages=messages,
-                tools=build_tools_schema(),
-                thinking=thinking_param,
-                timeout=DEFAULT_TIMEOUT
-            )
+            # 3. 每次循环开始时从 memory 加载历史
+            messages = self.memory.get_messages_for_llm()
 
-            # 6. 解析 response.content，分类收集
+            # 4. 调用 LLM
+            if USE_STREAMING:
+                response = self._stream_response(messages)
+            else:
+                response = self.client.messages.create(
+                    **self._build_request_kwargs(messages)
+                )
+
+            # 5. 解析 response.content
             thinking_blocks = []
             tool_use_blocks = []
             text_blocks = []
-            response_content = []
 
             for block in response.content:
-                response_content.append(block)
                 if block.type == "thinking" and block.thinking:
                     thinking_blocks.append(block.thinking)
                 elif block.type == "tool_use":
@@ -138,26 +157,35 @@ class ReactAgent:
                 elif block.type == "text" and block.text:
                     text_blocks.append(block.text)
 
-            # 保存 assistant 消息到 messages
-            messages.append({"role": "assistant", "content": response_content})
+            # 7. assistant response 立即存入 memory（整块作为单个 message）
+            # 使用 ContentBlock 直接构造，让 model_dump 处理序列化
+            assistant_content = [
+                ContentBlock(
+                    type=block.type,
+                    thinking=getattr(block, 'thinking', None),
+                    signature=getattr(block, 'signature', None),
+                    text=getattr(block, 'text', None),
+                    id=getattr(block, 'id', None),
+                    name=getattr(block, 'name', None),
+                    input=getattr(block, 'input', None),
+                )
+                for block in response.content
+            ]
+            self.memory.add_message("assistant", assistant_content)
 
-            # 7. 输出本轮内容
+            # 8. 输出本轮内容
             self._print_iteration_start(iteration + 1)
 
-            # 打印 Thinking（合并）
             if thinking_blocks:
-                combined_thinking = "\n".join(thinking_blocks)
-                self._print_thinking(combined_thinking)
+                self._print_thinking("\n".join(thinking_blocks))
 
-            # 8. 处理工具调用（配对展示）
-            tool_results = []
+            # 9. 处理工具调用
             for block in tool_use_blocks:
                 tool_name = block.name
                 arguments = block.input or {}
 
                 self._print_tool_call(tool_name, arguments)
 
-                # 执行工具
                 if tool_name == "bash" and "command" not in arguments:
                     result = '{"success": false, "error": "缺少必需参数 command"}'
                 else:
@@ -165,30 +193,21 @@ class ReactAgent:
 
                 self._print_tool_result(result)
 
-                # 保存 tool_result
-                tool_results.append({
-                    "type": "tool_result",
-                    "tool_use_id": block.id,
-                    "content": result
-                })
+                # 10. tool_result 立即存入 memory
+                tool_result_content = [
+                    ContentBlock(
+                        type="tool_result",
+                        tool_use_id=block.id,
+                        content=result,
+                    )
+                ]
+                self.memory.add_message("user", tool_result_content)
 
-            # 保存 tool_result 到 messages
-            if tool_results:
-                messages.append({"role": "user", "content": tool_results})
-
-            # 8. 输出 Text（即使同时有 tool_use_blocks）
             if text_blocks:
-                combined_text = "\n".join(text_blocks)
-                self._print_response(combined_text)
+                self._print_response("\n".join(text_blocks))
 
-            # 9. 无工具调用，输出 Response 并结束
+            # 11. 无工具调用，输出 Response 并结束
             if not tool_use_blocks:
-                # 保存所有消息到 memory（只写一次）
-                for msg in messages:
-                    self.memory.add_message(msg["role"], msg["content"])
-                return combined_text if text_blocks else ""
+                return "\n".join(text_blocks) if text_blocks else ""
 
-        # 10. 保存所有消息到 memory
-        for msg in messages:
-            self.memory.add_message(msg["role"], msg["content"])
         return "抱歉，处理过程中超过了最大迭代次数。"

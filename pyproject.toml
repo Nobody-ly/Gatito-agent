@@ -1,23 +1,23 @@
 [project]
-name = "cli-agent"
+name = "Gatito-agent"
 version = "0.1.0"
 description = "CLI Agent without LangChain dependency"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "anthropic>=0.100.0",
+    "anthropic>=0.100.0,<0.101.0",
     "openai>=1.0.0",
     "pydantic>=2.0.0",
     "rich>=13.0.0",
 ]
 
 [project.scripts]
-cli-agent = "main:main"
+Gatito-agent = "main:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["cli_agent"]
+packages = ["gatito_agent"]
 artifacts = ["main.py"]

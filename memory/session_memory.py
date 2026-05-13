@@ -23,6 +23,9 @@ class ContentBlock(BaseModel):
 
 def convert_to_content_block(block) -> ContentBlock:
     """将 Anthropic SDK 块转换为 ContentBlock"""
+    if isinstance(block, dict):
+        return ContentBlock(**block)
+
     block_type = getattr(block, 'type', 'unknown')
 
     if block_type == "text":
